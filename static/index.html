@@ -370,6 +370,7 @@
       <button id="offPlus" title="Lyrics later">+</button>
       <span class="title" id="nowTitle"></span>
       <button id="playBtn">Pause</button>
+      <button id="restartBtn" title="Play this song again from the start">⟲ Restart</button>
       <button id="skipBtn">Skip ›</button>
       <button id="fsBtn">Fullscreen</button>
     </div>
@@ -397,6 +398,7 @@
         <span class="scoregrp"><button id="rmScore" class="score" title="Singing score on / off (the TV listens with its PC's microphone)">🎤 Score: off</button><button id="rmScoreLvl" title="Score difficulty">Normal</button></span>
         <button id="rmFs">TV fullscreen</button>
         <button id="rmEditLyr" title="Find, paste or fix the lyrics of this song">Fix lyrics</button>
+        <button id="rmRestart" title="Play this song again from the start">⟲ Restart</button>
         <button id="rmSkip">Skip ›</button>
       </div>
     </div>
@@ -1129,6 +1131,7 @@ function applyPlayerState(ps) {
   scoring = !!ps.scoring; if (ps.score_level) scoreLevel = ps.score_level;
   scoreNoteServer = ps.score_note || ""; lastScore = ps.last_score || null;
   serverStarted = !!ps.started; tvSoundBlocked = !!ps.sound_blocked;
+  applyRestart(ps);
   if (!isRemote && tvReady && ps.started && !started) startPlayer(false);   // started from a phone
   applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyScoring(); renderNowCard();
 }
@@ -1285,6 +1288,7 @@ function renderNowCard() {
   $("rmFs").classList.toggle("on", fullscreen);
   for (const id of ["rmOrig", "rmInst", "rmSkip"]) $(id).disabled = !nowItem;
   $("rmPause").disabled = !nowItem || !nowItem.ready;
+  $("rmRestart").disabled = !nowItem || !nowItem.ready;
   $("rmEditLyr").disabled = !nowItem || !nowItem.ready;
   $("rmPause").textContent = paused ? "▶ Resume" : "❚❚ Pause";
   $("rmPause").classList.toggle("on", paused && !!nowItem);
@@ -1309,7 +1313,8 @@ function renderNowCard() {
 $("rmOrig").onclick = () => setPlayer({ mode: "orig" });
 $("rmInst").onclick = () => setPlayer({ mode: "inst" });
 $("rmLyrics").onclick = () => setPlayer({ show_lyrics: !showLyrics });
-$("rmSkip").onclick = () => { if (confirmSkip()) post("/api/next"); };
+$("rmSkip").onclick = () => { if (confirmTap("rmSkip", "Skip ›", "Tap again to skip")) post("/api/next"); };
+$("rmRestart").onclick = () => { if (confirmTap("rmRestart", "⟲ Restart", "Tap again to restart")) post("/api/restart"); };
 $("rmEditLyr").onclick = () => { if (nowItem) openLyrics(nowItem.video_id); };
 $("rmFs").onclick = () => setPlayer({ fullscreen: !fullscreen });
 $("rmStart").onclick = () => setPlayer({ started: true });
@@ -1880,12 +1885,12 @@ if (isRemote && params.has("start")) {
   setTimeout(() => setPlayer({ started: true }), 0);
 }
 $("rmPause").onclick = () => setPlayer({ paused: !paused });
-function confirmSkip() {
-  // Two taps within 3 s, so a stray tap on a phone doesn't skip someone's song.
-  const b = $("rmSkip");
-  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Skip ›"; return true; }
-  b.dataset.armed = "1"; b.textContent = "Tap again to skip";
-  setTimeout(() => { delete b.dataset.armed; b.textContent = "Skip ›"; }, 3000);
+function confirmTap(id, label, armedLabel) {
+  // Two taps within 3 s, so a stray tap on a phone doesn't skip or restart someone's song.
+  const b = $(id);
+  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; return true; }
+  b.dataset.armed = "1"; b.textContent = armedLabel;
+  setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000);
   return false;
 }
 
@@ -1917,6 +1922,27 @@ video.addEventListener("pause", () => {
 });
 video.addEventListener("play", () => { if (loadedId && paused && !isRemote) setPlayer({ paused: false }); });
 $("skipBtn").onclick = () => { advancing = true; post("/api/next"); };
+$("restartBtn").onclick = () => { if (loadedId) post("/api/restart"); };
+
+// ---------------- restart (shared with phones) ----------------
+// The server counts restarts; when the count goes up for the song on the TV,
+// jump back to 0:00 and play. The first state seen only sets the baseline, so
+// opening or reloading the TV never restarts a song by itself.
+let seenRestart = null;
+function applyRestart(ps) {
+  if (isRemote || typeof ps.restart !== "number") return;
+  const fresh = seenRestart !== null && ps.restart !== seenRestart;
+  seenRestart = ps.restart;
+  if (fresh && loadedId && ps.restart_id === loadedId) restartSong();
+}
+function restartSong() {
+  // A restart starts a new try: the first one isn't scored or saved.
+  if (sc && sc.id === loadedId) { sc.done = true; sc = newSession(scoreCur); updateScoreBadge(); }
+  ignorePauseUntil = Date.now() + 1500;
+  $("scoreResult").classList.add("hidden");
+  video.currentTime = 0; inst.currentTime = 0; lastIdx = -2;
+  if (!paused) video.play().catch(() => {});
+}
 // ---------------- fullscreen ----------------
 // Browsers allow real fullscreen only from a click/tap on this page. So when a
 // phone asks for it, the TV switches to "stage only" (video fills the browser

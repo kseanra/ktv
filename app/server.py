@@ -52,6 +52,8 @@ player = {"mode": "inst", "show_lyrics": True, "fullscreen": False, "paused": Fa
           "last_score": None,       # {"title", "score", "grade", "singer"} of the last scored song
           "started": False,         # TV player started (Start on the TV, or from a phone)
           "sound_blocked": False,   # TV browser blocks sound until someone clicks on the TV
+          "restart": 0,             # goes up on each "restart this song"; the TV jumps back to 0:00
+          "restart_id": None,       # video_id that restart was asked for (ignored once another song is on)
           "rev": 0}   # mode: "inst" (backing) | "orig"
 
 
@@ -264,6 +266,18 @@ def next_song():
         player["rev"] += 1
     reprioritize()
     return {"ok": True}
+
+
+@app.post("/api/restart")
+def restart_song():
+    """Play the current song again from the start (from the TV or any phone)."""
+    if not playlist:
+        raise HTTPException(409, "nothing is playing")
+    player["restart"] += 1
+    player["restart_id"] = playlist[0]["video_id"]
+    player["paused"] = False          # restarting means "sing it again now"
+    player["rev"] += 1
+    return player
 
 
 @app.post("/api/player")

@@ -232,14 +232,14 @@ faster-whisper on GPU also needs the cuBLAS/cuDNN libraries; if it complains, ru
     with scoring on is prepared for next time.
 - **Phone layout**: four tabs at the bottom. **Dashboard**: what's on the TV,
   Start, Pause, Original / Backing track, Lyrics on/off and size, music
-  volume, TV fullscreen, Skip, and *Invite friends* (QR code). **Playlist**: add a song
+  volume, TV fullscreen, Restart, Skip, and *Invite friends* (QR code). **Playlist**: add a song
   (search by name, or paste a link) and the queue. **History**: search and re-add or
   delete songs. The phone remembers the last tab.
 - **Phones and tablets always get the phone view** (add songs + remote control),
   never the player. Add `?tv` to the address to use a tablet as the screen, or
   `?remote` to force the phone view on a PC.
 - The phone's *On the TV* card has Pause / Resume, Original / Backing track,
-  Lyrics on/off, TV fullscreen and Skip (tap twice); it is always shown, even with nothing playing. These settings are
+  Lyrics on/off, TV fullscreen, Restart (play the song again from 0:00) and Skip (both tap twice); it is always shown, even with nothing playing. These settings are
   shared by the TV and all phones: change them anywhere and the TV follows
   within a second.
 - **TV fullscreen**: browsers only allow real fullscreen from a click on the TV
@@ -358,6 +358,7 @@ switches back (Whisper's result is kept in `whisper.json`). Set
 |---|---|---|
 | POST | `/api/queue` | `{url, language?, singer?, skip_lyrics?, duet?, lyrics_query?, redo_lyrics?}` add to playlist (`url` may be a bare video ID) |
 | POST | `/api/next` | finish current song |
+| POST | `/api/restart` | play the current song again from the start (unpauses; the TV follows within a second) |
 | POST | `/api/player` | `{mode?: "inst"\|"orig", show_lyrics?, fullscreen?, paused?, lyrics_scale?, volume?: 0-100, muted?, scoring?, score_level?: "easy"\|"normal"\|"hard", started?}` TV audio mode / lyrics / fullscreen / pause / lyrics size / music volume / singing score |
 | POST | `/api/playlist/{i}/remove`, `/top` (play next), `/up` (one place up) | edit playlist (`?video_id=` guards against a changed list) |
 | GET | `/api/state` | playlist + queue status (the page polls this every second) |
