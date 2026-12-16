@@ -238,7 +238,7 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
 - The model was trained on speech, not singing; very similar voices, heavy
   effects or backing vocals can still confuse it.
 
-## Live updates over a WebSocket (instead of polling every second)
+## 2026-12-16 · Live updates over a WebSocket instead of polling
 
 - Every page (TV and phones) opens `/ws`; the server pushes the full state
   (the same JSON as `GET /api/state`) whenever it changes. Skips, volume and
