@@ -187,7 +187,9 @@ faster-whisper on GPU also needs the cuBLAS/cuDNN libraries; if it complains, ru
 - **Joining from a phone**: the TV's start screen and idle screen show a QR
   code (and the address) for phones to scan. Scanning it also starts the TV
   player (the code's address ends in `?start=1`); typing the address shown
-  under it just joins. On a phone, **Invite friends → Show QR** (Dashboard) shows a big
+  under it just joins. While a song plays, a small code shows in the top-right
+  corner for 15 seconds every 2 minutes of the song (0:00, 2:00, 4:00…), then
+  hides so it doesn't cover the video. On a phone, **Invite friends → Show QR** (Dashboard) shows a big
   QR code for others to scan; that one only joins, it doesn't start the TV. It uses this computer's network
   address, not `localhost`. If it picks the wrong one (e.g. with a VPN), set
   `KARAOKE_PUBLIC_URL=http://192.168.x.x:8000`.
