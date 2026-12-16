@@ -918,7 +918,7 @@ def _melody_state(video_id: str) -> str:
     job = manager.jobs.get(video_id)
     if video_id in _melody_busy or (job and job.melody_only and job.status != "done"):
         return "preparing"
-    if video_id in _melody_failed:
+    if video_id in _melody_failed or (job and job.melody_error):
         return "failed"
     if melody.has_vocals(d) or (config.MOCK and (d / "vocals16k.flac").exists()):
         return "can_build"
@@ -949,6 +949,8 @@ def prepare_melody(video_id: str):
     """Get one older song ready for scoring (vocal removal again, in the background)."""
     _song_dir(video_id)
     _melody_failed.pop(video_id, None)
+    if (job := manager.jobs.get(video_id)):
+        job.melody_error = ""
     st = _melody_state(video_id)
     if st == "can_build":
         _build_melody_bg(video_id)
@@ -963,11 +965,11 @@ def prepare_melody(video_id: str):
 @app.get("/api/score/status")
 def score_status():
     """How many library songs are ready for scoring."""
-    counts = {"ready": 0, "quick": 0, "slow": 0, "preparing": 0, "unavailable": 0}
+    counts = {"ready": 0, "quick": 0, "slow": 0, "preparing": 0, "failed": 0, "unavailable": 0}
     for h in manager.history():
         st = _melody_state(h["video_id"])
         key = {"ready": "ready", "can_build": "quick", "needs_prepare": "slow",
-               "preparing": "preparing", "failed": "quick"}.get(st, "unavailable")
+               "preparing": "preparing", "failed": "failed"}.get(st, "unavailable")
         counts[key] += 1
     counts["total"] = sum(counts.values())
     return counts
@@ -977,17 +979,23 @@ def score_status():
 def score_prepare_all():
     """Get every library song ready for scoring: quick melody step for songs
     with kept vocals, vocal removal again (after all other work) for older ones."""
-    quick = slow = 0
+    quick = slow = skipped = 0
     for h in manager.history():
         vid = h["video_id"]
-        _melody_failed.pop(vid, None)
+        _melody_failed.pop(vid, None)                # "Prepare all" tries failed songs again
+        job = manager.jobs.get(vid)
+        if job:
+            job.melody_error = ""
         st = _melody_state(vid)
         if st == "can_build":
             _build_melody_bg(vid)
             quick += 1
-        elif st == "needs_prepare" and manager.prepare_melody(vid):
-            slow += 1
-    return {"quick": quick, "slow": slow}
+        elif st == "needs_prepare":
+            if manager.prepare_melody(vid):
+                slow += 1
+            else:
+                skipped += 1
+    return {"quick": quick, "slow": slow, "skipped": skipped}
 
 
 class ScoreIn(BaseModel):
