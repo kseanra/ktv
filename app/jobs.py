@@ -68,6 +68,7 @@ class Job:
     fresh_lookup: bool = False     # next AI lyrics run: look online with lyrics_query first
     vocals_only: bool = False      # separating again only to get the vocals back (keep the instrumental)
     melody_only: bool = False      # separating again only to make the scoring melody (lyrics untouched)
+    melody_error: str = ""         # the last "get ready for scoring" run failed (the song still plays)
     created: float = field(default_factory=time.time)
     timings: dict = field(default_factory=dict)
 
@@ -234,10 +235,25 @@ class JobManager:
         Returns False when the song can't be prepared or is busy."""
         job = self.jobs.get(video_id)
         out = self.data_dir / video_id
-        if not job or job.status != "done":
-            return False
         if not ((out / "video.mp4").exists() and (out / "instrumental.mp3").exists()):
             return False
+        if job and job.status.startswith(("running:", "waiting:")):
+            return False                         # busy right now
+        if not job:
+            # On disk but not loaded at startup (no meta.json, or its lyrics
+            # came out empty): it plays, so it can be got ready for scoring too.
+            meta, info = _read_json(out / "meta.json"), _read_json(out / "info.json")
+            lyrics = _read_json(out / "lyrics.json")
+            job = Job(video_id=video_id, url=meta.get("url", ""),
+                      title=meta.get("title") or info.get("title", ""),
+                      duration=meta.get("duration") or info.get("duration", 0), language=meta.get("language"),
+                      status="done", progress=1.0, timings=meta.get("timings", {}),
+                      has_lyrics=bool(lyrics.get("lines")), skip_lyrics=bool(lyrics.get("skipped")),
+                      duet=bool(lyrics.get("duet")), has_voices=bool(lyrics.get("duet")),
+                      lyrics_query=meta.get("lyrics_query", ""))
+            self.jobs[video_id] = job
+        job.melody_error = ""
+        job.error = ""
         job.vocals_only = True
         job.melody_only = True
         job.priority = 1000                      # songs people add always go first
@@ -346,6 +362,13 @@ class JobManager:
             except Exception as e:  # noqa: BLE001
                 log.error("%s failed for %s: %s", stage, vid, e)
                 log.debug(traceback.format_exc())
+                if job.melody_only:
+                    # Only getting an older song ready for scoring: the song
+                    # itself is fine, so keep it playable and say why it failed.
+                    job.melody_only = job.vocals_only = False
+                    job.melody_error = f"{stage}: {e}"
+                    job.status, job.progress = "done", 1.0
+                    continue
                 job.status = "error"
                 job.error = f"{stage}: {e}"
                 continue

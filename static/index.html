@@ -2342,7 +2342,7 @@ function applyScoring() {
     $(l).textContent = lvl.label;
     $(l).classList.toggle("hidden", !scoring);
   }
-  $("scoreCard").classList.toggle("hidden", !scoring);
+  if (!scoring) $("scoreCard").classList.add("hidden");     // shown by refreshScoreStatus only when there is work
   if (scoring) refreshScoreStatus();
   if (isRemote) return;
   if (scoring && !wasScoring) {
@@ -2431,7 +2431,7 @@ function drawLane() {
 }
 
 // "Prepare all": how many library songs can be scored.
-let scoreStatusAt = 0;
+let scoreStatusAt = 0, scorePoll = null;
 async function refreshScoreStatus(force) {
   if (!force && Date.now() - scoreStatusAt < 8000) return;
   scoreStatusAt = Date.now();
@@ -2441,8 +2441,15 @@ async function refreshScoreStatus(force) {
     if (d.preparing) parts.push(`${d.preparing} being prepared`);
     if (d.quick) parts.push(`${d.quick} quick to prepare`);
     if (d.slow) parts.push(`${d.slow} older songs need vocal removal again (a few minutes each)`);
+    if (d.failed) parts.push(`${d.failed} could not be prepared (Prepare all tries again)`);
     $("scoreReady").textContent = parts.join(" · ");
-    $("scorePrep").disabled = !(d.quick || d.slow);
+    const todo = d.quick || d.slow || d.failed;
+    $("scorePrep").classList.toggle("hidden", !todo);
+    $("scorePrep").disabled = !todo;
+    // Nothing to do or watch (every song ready): no card at all.
+    $("scoreCard").classList.toggle("hidden", !scoring || !(todo || d.preparing));
+    // Songs are being prepared: check again soon so the count moves.
+    if (d.preparing && !scorePoll) scorePoll = setTimeout(() => { scorePoll = null; refreshScoreStatus(true); }, 4000);
   } catch { /* server restarting */ }
 }
 setInterval(() => { if (scoring) refreshScoreStatus(); }, 10000);
@@ -2450,7 +2457,9 @@ $("scorePrep").onclick = async () => {
   $("scorePrep").disabled = true;
   try {
     const d = await (await fetch("/api/score/prepare-all", { method: "POST" })).json();
-    toast(`Preparing ${d.quick + d.slow} songs in the background` + (d.slow ? " (older ones take a few minutes each)" : ""));
+    const n = d.quick + d.slow;
+    if (n) toast(`Preparing ${n} songs in the background` + (d.slow ? " (older ones take a few minutes each)" : ""));
+    else toast(d.skipped ? `${d.skipped} songs are busy right now: try again when they have finished` : "Nothing to prepare", !!d.skipped);
   } catch { toast("Could not start preparing the songs", true); }
   refreshScoreStatus(true);
 };
