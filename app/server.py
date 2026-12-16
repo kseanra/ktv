@@ -274,18 +274,35 @@ class Process(BaseModel):
     duet: bool = False
 
 
+def _usable_ip(ip: str) -> bool:
+    # Not loopback, not "no address" and not a link-local 169.254.x.x (a
+    # network adapter that got no address from the router).
+    return bool(ip) and not ip.startswith(("127.", "0.", "169.254."))
+
+
 def lan_ip() -> str:
-    """This computer's address on the local network (the interface used for
-    the default route). Connecting a UDP socket sends no packets."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
-    except OSError:
+    """This computer's address on the local network, for the QR code phones
+    scan. Works the same on macOS and Windows: ask the OS which local address
+    it would use to reach another address (connecting a UDP socket sends no
+    packets, and works without internet as long as the router gives a route).
+    Falls back to the addresses of this computer's name, which on a Mac is
+    often only 127.0.0.1."""
+    for target in ("10.255.255.255", "192.168.255.255", "172.31.255.255", "8.8.8.8"):
         try:
-            return socket.gethostbyname(socket.gethostname())
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((target, 1))
+                ip = s.getsockname()[0]
+            if _usable_ip(ip):
+                return ip
         except OSError:
-            return "127.0.0.1"
+            continue
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if _usable_ip(ip):
+                return ip
+    except OSError:
+        pass
+    return "127.0.0.1"
 
 
 def join_url(request: Request) -> str:

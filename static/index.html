@@ -283,6 +283,15 @@
   .pitchlane:not(.hidden) ~ .scoreBadge { top: calc(3% + 15% + 10px); }
   .linePop { position: absolute; right: 6%; top: calc(3% + 15% + 10px); font-size: clamp(20px, 2.6vw, 40px); font-weight: 800;
              filter: drop-shadow(0 2px 0 #000); animation: pop .25s ease-out; }
+  /* Corner QR during a song: shown 15 s every 2 minutes (song time), small, top right. */
+  .tvQr { position: absolute; top: 14px; right: 14px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px;
+          padding: 8px 8px 6px; border-radius: 12px; background: rgba(11, 10, 16, .78); border: 1px solid var(--line);
+          pointer-events: none; opacity: 0; transition: opacity .6s; }
+  .tvQr.show { opacity: 1; }
+  .tvQr img { width: clamp(80px, 15vh, 150px); height: auto; aspect-ratio: 1; background: #fff; border-radius: 8px; padding: 4px; display: block; }
+  .tvQr span { font-size: clamp(11px, 1.1vw, 15px); font-weight: 700; color: #fff; }
+  .pitchlane:not(.hidden) ~ .tvQr { top: calc(3% + 15% + 10px); }
+  .tvQr.show ~ .linePop { right: calc(14px + clamp(80px, 15vh, 150px) + 40px); }
   .linePop.g1 { color: #ffcf3f; } .linePop.g2 { color: var(--ok); } .linePop.g3 { color: #57b8ff; } .linePop.g4 { color: var(--dim); }
   @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .scoreResult { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5, 4, 9, .82); z-index: 5; }
@@ -328,6 +337,7 @@
       <div class="lyrics"><div class="slot top" id="slot0"></div><div class="slot bottom" id="slot1"></div></div>
       <canvas class="pitchlane hidden" id="pitchLane"></canvas>
       <div class="scoreBadge hidden" id="scoreBadge"></div>
+      <div class="tvQr" id="tvQr" aria-hidden="true"><img alt="" data-src="/qr.svg" onerror="this.closest('.tvQr').classList.add('hidden')"><span>Scan to join</span></div>
       <div class="linePop hidden" id="linePop"></div>
       <div class="scoreResult hidden" id="scoreResult"><div class="sr-card">
         <div class="sr-title" id="srTitle"></div><div class="sr-num" id="srNum">0</div>
@@ -1022,6 +1032,21 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && liveOpen && Date.now() - liveLastMsg > 12000) dropLive();
 });
 connectLive(); poll();
+
+// Corner QR on the TV while a song plays: for QR_SHOW seconds every QR_EVERY
+// seconds of song time (0:00-0:15, 2:00-2:15, ...), so guests can join without
+// the code covering the video. The full-size code shows on the idle and
+// "preparing next song" screens. Song time, not the clock: pausing or seeking
+// keeps it in step with the song.
+const QR_EVERY = 120, QR_SHOW = 15;
+function updateTvQr() {
+  const box = $("tvQr");
+  const show = !isRemote && started && loadedId !== null && video.readyState > 0 && !video.ended
+    && (video.currentTime % QR_EVERY) < QR_SHOW && $("scoreResult").classList.contains("hidden");
+  if (show) { const img = box.querySelector("img"); if (!img.src) img.src = img.dataset.src; }
+  box.classList.toggle("show", show);
+}
+if (!isRemote) setInterval(updateTvQr, 500);
 
 // ---------------- player ----------------
 // Address phones should open: the server's network address (a TV page opened

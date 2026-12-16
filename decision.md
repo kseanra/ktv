@@ -253,3 +253,17 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
   the page polls `/api/state` every second as before and reconnects with
   backoff (1 s up to 15 s). Server-Sent Events were not chosen: browsers
   limit them to 6 per server over HTTP/1.1, and phones + TV tabs share that.
+
+## 2026-12-16 · QR code to join during a song
+
+- Full-size code (already there): start screen, empty queue, and while the
+  next song is being prepared.
+- New: while a song plays, a small code in the top-right corner for 15 s
+  every 2 minutes, counted in song time (0:00–0:15, 2:00–2:15, …). Song time,
+  not the wall clock, so pausing or seeking keeps it in step, and the start of
+  every song covers "between songs" when the next one is ready at once.
+  Hidden on the score result card; moves below the pitch lane when scoring.
+- LAN address for the code: the OS picks the address it would use to reach
+  a few private ranges (works offline on a home router), skipping 127.x and
+  169.254.x; same code on macOS and Windows, no new dependency.
+  `KARAOKE_PUBLIC_URL` still overrides it (VPNs).
