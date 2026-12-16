@@ -127,7 +127,6 @@
   .check.opt small { color: var(--dim); font-size: 13px; }
   .addbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
   .addbtns button { width: 100%; }
-  .addbtns .wide { grid-column: 1 / -1; }
   .lyrq { display: grid; gap: 6px; font-size: 14px; }
   .redo { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; }
   .vtags { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -503,8 +502,7 @@
           <option value="ko">Korean</option>
       </select>
       <small>The video title is still tried online first. Cantonese uses a model trained on Cantonese. Remembered for next time.</small></label>
-    <div class="addbtns"><button id="addCancel" type="button">Cancel</button><button class="primary" id="addConfirm" type="button">Add</button>
-      <button id="addPreview" type="button" class="wide" title="Opens the video on YouTube in a new tab, to check its picture quality before adding it">Preview video</button></div>
+    <div class="addbtns"><button id="addCancel" type="button">Cancel</button><button class="primary" id="addConfirm" type="button">Add</button></div>
   </div>
 </div>
 <div class="modal hidden" id="newListModal" role="dialog" aria-label="New singer list">
@@ -693,8 +691,8 @@ $("addConfirm").onclick = async () => {
   if (onAdded) onAdded(ok);
 };
 $("addCancel").onclick = closeAddModal;
-// Preview: open the video on YouTube in a new tab (its gear menu shows the
-// resolutions on offer), so the picture quality can be checked before adding.
+// Preview (on each search result): play the video on YouTube in a new tab, so
+// it can be checked before adding.
 // A plain link to youtube.com works in every browser on Mac and Windows and
 // on phones (where it may open the YouTube app), unlike an embedded player,
 // which many music videos refuse.
@@ -703,10 +701,6 @@ function youtubeWatchUrl(v) {
   const id = m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(v) ? v : "");
   return id ? `https://www.youtube.com/watch?v=${id}` : "";
 }
-$("addPreview").onclick = () => {
-  const u = pendingAdd && youtubeWatchUrl(pendingAdd.url);
-  if (u) window.open(u, "_blank", "noopener");
-};
 $("addModal").addEventListener("click", (e) => { if (e.target === $("addModal")) closeAddModal(); });
 
 // The box takes a YouTube link (added straight away, through the popup) or a
@@ -774,7 +768,7 @@ function localResultsHTML() {
         <div class="m">${fmtDur(r.duration) ? `<span>${fmtDur(r.duration)}</span>` : ""}
           ${r.ready ? `<span class="tag ok" title="Processed before: ready to sing straight away">ready</span>` : `<span class="tag">processing not finished</span>`}
           ${r.has_lyrics ? `<span class="tag ok">lyrics</span>` : ""}</div></div>
-      <div class="hbtns"><button data-li="${i}">+ Add</button></div>
+      <div class="hbtns"><button data-li="${i}">+ Add</button>${previewBtn(r.video_id)}</div>
     </div>`).join("") + `<div class="results-head"><span>From YouTube</span></div>`;
 }
 
@@ -790,11 +784,15 @@ function renderResults() {
           ${fmtViews(r.views) ? `<span>${fmtViews(r.views)}</span>` : ""}
           ${r.ready ? `<span class="tag ok" title="Processed before: ready to sing straight away">ready</span>` : ""}
           ${r.in_playlist ? `<span class="tag in">in playlist</span>` : ""}</div></div>
-      <div class="hbtns"><button data-ri="${i}"${r.in_playlist ? ` title="Already in the playlist; adds it again"` : ""}>+ Add</button></div>
+      <div class="hbtns"><button data-ri="${i}"${r.in_playlist ? ` title="Already in the playlist; adds it again"` : ""}>+ Add</button>${previewBtn(r.video_id)}</div>
     </div>`).join("");
 }
 
+// "Preview" under each result's "+ Add": opens the video on YouTube in a new tab.
+const previewBtn = (id) => `<button type="button" data-preview="${esc(id)}" title="Play this video on YouTube in a new tab">Preview</button>`;
 $("resultsList").addEventListener("click", (e) => {
+  const pb = e.target.closest("button[data-preview]");
+  if (pb) { const u = youtubeWatchUrl(pb.dataset.preview); if (u) window.open(u, "_blank", "noopener"); return; }
   const lb = e.target.closest("button[data-li]");
   if (lb) {
     const r = resultsLocal[+lb.dataset.li]; if (!r) return;
