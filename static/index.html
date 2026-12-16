@@ -127,6 +127,7 @@
   .check.opt small { color: var(--dim); font-size: 13px; }
   .addbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
   .addbtns button { width: 100%; }
+  .addbtns .wide { grid-column: 1 / -1; }
   .lyrq { display: grid; gap: 6px; font-size: 14px; }
   .redo { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; }
   .vtags { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -502,7 +503,8 @@
           <option value="ko">Korean</option>
       </select>
       <small>The video title is still tried online first. Cantonese uses a model trained on Cantonese. Remembered for next time.</small></label>
-    <div class="addbtns"><button id="addCancel" type="button">Cancel</button><button class="primary" id="addConfirm" type="button">Add</button></div>
+    <div class="addbtns"><button id="addCancel" type="button">Cancel</button><button class="primary" id="addConfirm" type="button">Add</button>
+      <button id="addPreview" type="button" class="wide" title="Opens the video on YouTube in a new tab, to check its picture quality before adding it">Preview video</button></div>
   </div>
 </div>
 <div class="modal hidden" id="newListModal" role="dialog" aria-label="New singer list">
@@ -691,6 +693,20 @@ $("addConfirm").onclick = async () => {
   if (onAdded) onAdded(ok);
 };
 $("addCancel").onclick = closeAddModal;
+// Preview: open the video on YouTube in a new tab (its gear menu shows the
+// resolutions on offer), so the picture quality can be checked before adding.
+// A plain link to youtube.com works in every browser on Mac and Windows and
+// on phones (where it may open the YouTube app), unlike an embedded player,
+// which many music videos refuse.
+function youtubeWatchUrl(v) {
+  const m = /(?:v=|\/shorts\/|\/embed\/|\/live\/|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(v);
+  const id = m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(v) ? v : "");
+  return id ? `https://www.youtube.com/watch?v=${id}` : "";
+}
+$("addPreview").onclick = () => {
+  const u = pendingAdd && youtubeWatchUrl(pendingAdd.url);
+  if (u) window.open(u, "_blank", "noopener");
+};
 $("addModal").addEventListener("click", (e) => { if (e.target === $("addModal")) closeAddModal(); });
 
 // The box takes a YouTube link (added straight away, through the popup) or a
