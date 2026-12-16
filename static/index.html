@@ -279,7 +279,7 @@
   .pitchlane { position: absolute; left: 4%; right: 4%; top: 3%; height: 15%; width: 92%; pointer-events: none;
                background: rgba(5, 4, 9, .45); border-radius: 10px; }
   .scoreBadge { position: absolute; top: 14px; left: 14px; max-width: 60%; padding: 8px 12px; border-radius: 10px;
-                background: rgba(20, 18, 28, .85); border: 1px solid var(--line); font-size: clamp(12px, 1.2vw, 16px); }
+                background: rgba(20, 18, 28, .85); border: 1px solid var(--line); font-size: clamp(12px, 1.2vw, 16px); cursor: pointer; }
   .pitchlane:not(.hidden) ~ .scoreBadge { top: calc(3% + 15% + 10px); }
   .linePop { position: absolute; right: 6%; top: calc(3% + 15% + 10px); font-size: clamp(20px, 2.6vw, 40px); font-weight: 800;
              filter: drop-shadow(0 2px 0 #000); animation: pop .25s ease-out; }
@@ -1103,14 +1103,23 @@ function updateSoundBanner() {
 // Any click or key on the TV unlocks sound.
 function unlockSound() {
   if (!isRemote && !gains) setupAudioRoute();      // any tap on the TV may enable Web Audio volume
-  if (!isRemote && audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+  if (!isRemote && audioCtx && audioCtx.state !== "running") audioCtx.resume().then(retryMicAfterClick, () => {});
+  else retryMicAfterClick();
   if (isRemote || !soundBlocked) return;
   soundBlocked = false;
   applyMode(); updateSoundBanner();
   if (loadedId && !video.paused) { inst.currentTime = video.currentTime; inst.play().catch(() => {}); }
   setPlayer({ sound_blocked: false });
 }
+// The score badge asked for a click ("Click the TV once to turn the microphone on"):
+// now that sound is allowed, try the microphone again so the badge goes away.
+function retryMicAfterClick() {
+  if (!isRemote && scoring && micState === "needclick" && audioCtx && audioCtx.state === "running") {
+    micState = "off"; ensureMic();
+  }
+}
 document.addEventListener("pointerdown", unlockSound, true);
+document.addEventListener("click", unlockSound, true);     // Safari only counts a full click as a user action
 document.addEventListener("keydown", unlockSound, true);
 
 $("startBtn").onclick = () => startPlayer(true);
@@ -1274,8 +1283,12 @@ const volGain = () => volMuted ? 0 : Math.pow(volume / 100, 2);   // squared: so
 
 // Build the Web Audio route. Only inside a user action (or when the browser
 // allows sound anyway): once routed, the media is silent until the context runs.
-async function setupAudioRoute() {
-  if (isRemote || gains || audioCtx) return;
+let audioRouteBusy = null;   // one build at a time (a click and the score can both ask)
+function setupAudioRoute() {
+  if (isRemote || gains || audioCtx) return Promise.resolve();
+  return audioRouteBusy || (audioRouteBusy = buildAudioRoute().finally(() => { audioRouteBusy = null; }));
+}
+async function buildAudioRoute() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   try {
@@ -2257,6 +2270,11 @@ function scoreFinish(ended) {
     }).catch(() => {});
 }
 $("scoreResult").addEventListener("click", () => $("scoreResult").classList.add("hidden"));
+// Clicking the score message tries the microphone again (after allowing it, plugging it in, closing Zoom…).
+$("scoreBadge").addEventListener("click", () => {
+  if (!scoring || mic || micState === "asking" || micState === "insecure") return;
+  micState = "off"; ensureMic();
+});
 
 function scoreSongChange(cur) {
   if (isRemote) return;
