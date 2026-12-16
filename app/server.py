@@ -18,7 +18,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -114,6 +115,7 @@ async def lifespan(app: FastAPI):
         except Exception as e:  # noqa: BLE001
             log.warning("could not check for a JavaScript runtime: %s", e)
     await manager.start()
+    live_task = asyncio.create_task(_live_loop())
     if not config.MOCK:
         # Load the vocal separator in the background so the first song doesn't wait for it.
         async def preload():
@@ -123,10 +125,117 @@ async def lifespan(app: FastAPI):
                 log.error("could not load vocal separator: %s", e)
         asyncio.create_task(preload())
     yield
+    live_task.cancel()
     await manager.stop()
 
 
 app = FastAPI(title="Karaoke prototype", lifespan=lifespan)
+
+
+# ---- live updates: the state is pushed to every page over a WebSocket ----
+# Each page (TV and phones) opens /ws and gets the full state (same as
+# GET /api/state) whenever it changes, instead of asking every second. One
+# background loop builds the state for all pages: right after any change made
+# through the API, and twice a second to catch changes made in the background
+# (job progress, lyrics found online). It is only sent when it differs from
+# the last one. Pages fall back to polling /api/state if the socket drops.
+_live_clients: set[WebSocket] = set()
+_live_changed: asyncio.Event | None = None
+_live_last = ""            # the state last sent, as JSON
+_LIVE_CHECK = 0.5          # seconds between background checks
+_LIVE_PING = 10            # seconds: send "ping" when nothing changed, so pages can spot a dead link
+
+
+def notify_change():
+    """Push the state to every page now (call from the server's event loop)."""
+    if _live_changed is not None:
+        _live_changed.set()
+
+
+def _state_json() -> str:
+    return json.dumps(jsonable_encoder(state()), ensure_ascii=False, separators=(",", ":"))
+
+
+async def _live_send(ws: WebSocket, text: str):
+    try:
+        await asyncio.wait_for(ws.send_text(text), timeout=5)
+    except Exception:  # noqa: BLE001  (gone or stuck: drop it, the page reconnects)
+        _live_clients.discard(ws)
+        try:
+            await ws.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+async def _live_loop():
+    global _live_changed, _live_last
+    _live_changed = asyncio.Event()
+    last_sent = time.monotonic()
+    while True:
+        try:
+            try:
+                await asyncio.wait_for(_live_changed.wait(), timeout=_LIVE_CHECK)
+            except asyncio.TimeoutError:
+                pass
+            _live_changed.clear()
+            if not _live_clients:
+                _live_last = ""
+                continue
+            text = _state_json()
+            if text != _live_last:
+                _live_last = text
+            elif time.monotonic() - last_sent >= _LIVE_PING:
+                text = "ping"
+            else:
+                continue
+            last_sent = time.monotonic()
+            await asyncio.gather(*(_live_send(ws, text) for ws in list(_live_clients)))
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001  (never let the loop die)
+            log.warning("live update failed: %s", e)
+            await asyncio.sleep(1)
+
+
+class _NotifyOnChange:
+    """After every API call that changes something (POST / PUT / DELETE under
+    /api), push the new state to all pages at once. Plain ASGI, so the media
+    files (video streaming) pass straight through."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("method") in ("GET", "HEAD", "OPTIONS") \
+                or not scope.get("path", "").startswith("/api/"):
+            return await self.app(scope, receive, send)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            notify_change()
+
+
+app.add_middleware(_NotifyOnChange)
+
+
+@app.websocket("/ws")
+async def live(ws: WebSocket):
+    global _live_last
+    await ws.accept()
+    _live_clients.add(ws)
+    try:
+        text = _state_json()
+        if not _live_last:
+            _live_last = text                 # first page: the loop needn't send it again
+        await ws.send_text(text)              # the current state right away
+        while True:
+            await ws.receive_text()           # pages send nothing; this just waits for the close
+    except WebSocketDisconnect:
+        pass
+    except Exception:  # noqa: BLE001  (connection lost mid-send)
+        pass
+    finally:
+        _live_clients.discard(ws)
 config.DATA_DIR.mkdir(parents=True, exist_ok=True)
 # Serves video.mp4 / instrumental.mp3 / lyrics.json (with Range support for seeking).
 app.mount("/media", StaticFiles(directory=config.DATA_DIR), name="media")

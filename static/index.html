@@ -975,10 +975,53 @@ $("list").addEventListener("click", (e) => {
   if (b.dataset.top) post(`/api/playlist/${b.dataset.top}/top?video_id=${b.dataset.vid}`);
 });
 
+// ---- live updates ----
+// The server pushes the state over a WebSocket whenever it changes (a song
+// added, skipped, volume changed on a phone...), so every screen updates at
+// once. If the socket can't connect or drops, the page polls /api/state every
+// second, as before, and keeps trying to reconnect in the background.
+let live = null, liveOpen = false, liveRetry = 1000, liveLastMsg = 0;
+function connectLive() {
+  if (live) return;
+  let s;
+  try { s = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws"); }
+  catch { setTimeout(connectLive, liveRetry); return; }
+  live = s;
+  s.onopen = () => { liveOpen = true; liveRetry = 1000; liveLastMsg = Date.now(); };
+  s.onmessage = (e) => {
+    liveLastMsg = Date.now();
+    if (e.data === "ping") return;
+    try { render(JSON.parse(e.data)); } catch (err) { console.warn("live update", err); }
+  };
+  s.onclose = () => {
+    if (live !== s) return;
+    live = null; liveOpen = false;
+    setTimeout(connectLive, liveRetry);
+    liveRetry = Math.min(liveRetry * 2, 15000);   // 1, 2, 4, 8, 15 s ...
+  };
+}
+function dropLive() {   // the link went quiet (sleeping phone, Wi-Fi change): start over
+  const s = live; live = null; liveOpen = false;
+  try { s && s.close(); } catch { /* already closed */ }
+  connectLive();
+}
+
 async function poll() {
+  if (liveOpen) return;   // the socket already keeps this page up to date
   try { render(await (await fetch("/api/state")).json()); } catch (e) { /* server restarting */ }
 }
-setInterval(poll, 1000); poll();
+setInterval(() => {
+  // The server sends something at least every 10 s; nothing for 25 s means a dead link.
+  if (liveOpen && Date.now() - liveLastMsg > 25000) dropLive();
+  if (!liveOpen) poll();
+  // The TV re-checks the song playing now each second (lyrics that finished
+  // while a fetch was busy, etc.) from the last state, without asking the server.
+  else if (!isRemote && lastState) syncPlayer(lastState.playlist[0]);
+}, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && liveOpen && Date.now() - liveLastMsg > 12000) dropLive();
+});
+connectLive(); poll();
 
 // ---------------- player ----------------
 // Address phones should open: the server's network address (a TV page opened
@@ -1112,7 +1155,7 @@ async function load(cur) {
 
 // ---------------- shared player settings (TV + phones) ----------------
 // Audio mode and lyrics visibility live on the server, so a phone can change
-// them and the TV follows on its next poll (within about a second).
+// them and the TV follows as soon as the server pushes the change.
 let tvSoundBlocked = false;
 let showLyrics = true, fullscreen = false, paused = false, lyricsScale = 1.2, playerRev = -1, pendingChanges = 0;
 let volume = 100, volMuted = false;
