@@ -360,7 +360,8 @@ switches back (Whisper's result is kept in `whisper.json`). Set
 | POST | `/api/next` | finish current song |
 | POST | `/api/player` | `{mode?: "inst"\|"orig", show_lyrics?, fullscreen?, paused?, lyrics_scale?, volume?: 0-100, muted?, scoring?, score_level?: "easy"\|"normal"\|"hard", started?}` TV audio mode / lyrics / fullscreen / pause / lyrics size / music volume / singing score |
 | POST | `/api/playlist/{i}/remove`, `/top` (play next), `/up` (one place up) | edit playlist (`?video_id=` guards against a changed list) |
-| GET | `/api/state` | playlist + queue status (the page polls this every second) |
+| GET | `/api/state` | playlist + queue status (the pages use this only when the live socket is down) |
+| WS | `/ws` | live updates: the same state, pushed whenever it changes (plus `ping` every 10 s when idle) |
 | POST | `/api/process` | `{url, language?, priority?, skip_lyrics?}` process without the playlist |
 | GET | `/api/join`, `/qr.svg?start=1\|0` | address phones should open, and its QR code (start=1 also starts the TV) |
 | GET | `/api/search?q=...&limit=30` | YouTube search: `[{video_id, title, channel, duration, views, thumbnail, ready, in_playlist}]` |
@@ -390,7 +391,6 @@ switches back (Whisper's result is kept in `whisper.json`). Set
 - Pitch line and scoring: run a pitch tracker (torchcrepe / librosa.pyin) over
   the vocals in the model stage, and compare it with the singer's microphone.
 - Redis-backed queue and separate worker machines for scale-out.
-- WebSockets instead of polling.
 
 ## Legal note
 

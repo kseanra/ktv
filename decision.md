@@ -237,3 +237,19 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
   update above); lyric marks (合) are exact.
 - The model was trained on speech, not singing; very similar voices, heavy
   effects or backing vocals can still confuse it.
+
+## 2026-12-16 · Live updates over a WebSocket instead of polling
+
+- Every page (TV and phones) opens `/ws`; the server pushes the full state
+  (the same JSON as `GET /api/state`) whenever it changes. Skips, volume and
+  playlist edits from a phone show on the TV at once (tens of ms on a LAN).
+- One background loop builds the state for all pages: right after any
+  POST/PUT/DELETE under `/api/` (a small ASGI middleware), and every 0.5 s to
+  catch background changes (job progress, lyrics found online). Sent only
+  when it differs; a `ping` every 10 s when idle lets pages spot a dead link.
+- No new dependency: WebSockets come with `uvicorn[standard]` (the
+  `websockets` package), the same on Windows and macOS.
+- Fallback: if the socket is down (blocked, server restarting, phone asleep),
+  the page polls `/api/state` every second as before and reconnects with
+  backoff (1 s up to 15 s). Server-Sent Events were not chosen: browsers
+  limit them to 6 per server over HTTP/1.1, and phones + TV tabs share that.
