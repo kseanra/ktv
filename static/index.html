@@ -482,7 +482,7 @@
     </div>
     <div class="addnow hidden" id="addNow"><span id="addNowWho">Now singing</span><b id="addNowTitle"></b></div>
     <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
-      <button type="button" data-sub="youtube" class="on">YouTube</button><button type="button" data-sub="singers">Singers</button><button type="button" data-sub="history">History</button>
+      <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
     </div>
     <form id="addForm">
       <input id="url" type="search" enterkeyhint="search" placeholder="Song name or YouTube link" autocomplete="off" required>
@@ -1012,9 +1012,9 @@ function showPlaylistTab() {
 }
 
 // Phone view: the bottom tabs switch between Remote (dashboard), Add songs and Playlist.
-// Add songs has three ways to find a song (addSub): YouTube (search box; the
-// results open in a popup), Singers and History.
-let addSub = ["youtube", "singers", "history"].includes(pref.get("addSub", "youtube")) ? pref.get("addSub", "youtube") : "youtube";
+// Add songs has three ways to find a song (addSub): Singers (the default),
+// YouTube (search box; the results open in a popup) and History.
+let addSub = ["youtube", "singers", "history"].includes(pref.get("addSub", "singers")) ? pref.get("addSub", "singers") : "singers";
 function setView(view) {
   if (view === "singers" || view === "history") { addSub = view; view = "add"; }   // older saved views
   if (!["dashboard", "add", "playlist"].includes(view)) view = "dashboard";
