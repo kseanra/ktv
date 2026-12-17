@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Karaoke Prototype</title>
+<title>Karaoken</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Ccircle cx='48' cy='34' r='22' fill='%23ff4f8b'/%3E%3Cpath d='M34 30h28M34 38h28' stroke='%2315131c' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M40 56h16l-4 30h-8z' fill='%238d86a0'/%3E%3C/svg%3E">
 <script>try { var t = JSON.parse(localStorage.getItem("karaoke.theme")); if (t === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
 <style>
   :root {
@@ -78,6 +79,9 @@
   .side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .side header { padding: 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
   .side header h1 { flex: 1; min-width: 0; }
+  .side h1 .logo { width: 26px; height: 26px; flex: none; }
+  .brand { font-weight: 800; letter-spacing: -.3px; white-space: nowrap; }
+  .brand span { color: var(--accent); }
   .side h1 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
   /* ---------- phone view: bottom tabs (Dashboard / Playlist / History) ---------- */
   .bottomnav, .dash-only { display: none; }
@@ -377,7 +381,7 @@
 
       <div class="overlay" id="startOverlay">
         <div>
-          <h2>Karaoke player</h2>
+          <h2>Karao<span style="color:var(--accent)">ken</span></h2>
           <p>Browsers block sound until you click once.</p>
           <p style="margin-top:18px"><button class="primary" id="startBtn">Start player</button></p>
           <div class="join">
@@ -417,7 +421,7 @@
   </section>
 
   <aside class="side">
-    <header><h1>Karaoke prototype <span class="badge hidden" id="mockBadge">MOCK MODE</span></h1>
+    <header><h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="34" r="22" fill="var(--accent)"/><path d="M34 30h28M34 38h28" stroke="var(--panel)" stroke-width="3" stroke-linecap="round"/><path d="M40 56h16l-4 30h-8z" fill="currentColor"/></svg><span class="brand">Karao<span>ken</span></span> <span class="badge hidden" id="mockBadge">MOCK MODE</span></h1>
       <div class="hdrbtns"><button id="nameChip" class="hidden" type="button" title="Change your name"></button><button id="themeBtn" type="button" title="Switch between light and dark mode">Light mode</button></div></header>
     <div class="nowcard hidden" id="nowCard">
       <div class="nc-label">On the TV</div>

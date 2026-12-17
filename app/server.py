@@ -129,7 +129,7 @@ async def lifespan(app: FastAPI):
     await manager.stop()
 
 
-app = FastAPI(title="Karaoke prototype", lifespan=lifespan)
+app = FastAPI(title="Karaoken", lifespan=lifespan)
 
 
 # ---- live updates: the state is pushed to every page over a WebSocket ----
