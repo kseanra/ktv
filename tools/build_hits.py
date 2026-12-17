@@ -187,7 +187,8 @@ def read_table_page(text: str):
             if song_i is None or singer_i is None or year is None: break
             if max(song_i, singer_i) >= len(cells): continue
             title, singer = clean(cells[song_i][1]), clean(cells[singer_i][1])
-            if title and singer and not YEAR.fullmatch(title):
+            # skip stray rows such as the ranking numbers of a statistics table
+            if title and singer and not YEAR.fullmatch(title) and not re.fullmatch(r"\d{1,2}(\.\d)?", title):
                 found.append((year, title, singer))
     return found
 
@@ -240,9 +241,11 @@ def build(fetch=fetch_wikitext) -> dict:
                 if idx not in same[2]: same[2].append(idx)
             else:
                 lst.append([title, singer, [idx]])
-        print(f"{sid}: {len(rows)} songs, {years[:1]}–{years[-1:]}", file=sys.stderr)
+        print(f"{sid}: {len(rows)} rows, {years[:1]}–{years[-1:]}", file=sys.stderr)
     for region in ("hk", "tw"):
         data[region] = dict(sorted(data[region].items()))
+    for idx, src in enumerate(data["sources"]):
+        src["songs"] = sum(idx in song[2] for lst in data[src["region"]].values() for song in lst)
     return data
 
 
