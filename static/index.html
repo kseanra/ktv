@@ -285,7 +285,7 @@
   .sghead b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sghead small { display: block; color: var(--dim); font-size: 12px; }
   .sghead button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
-  /* Hits: songs by year (Hong Kong / Taiwan) */
+  /* Hits: songs by year (Hong Kong / Taiwan / US / UK) */
   .hityear { display: flex; gap: 8px; padding: 8px 8px 0; }
   .hityear select { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; text-align: center; }
   .hityear button { padding: 0 16px; font-size: 20px; line-height: 1; }
@@ -546,7 +546,7 @@
       </div>
     </div>
     <div id="tabHits" class="hidden" style="display:contents">
-      <div class="chips" id="hitRegion"><button data-r="hk" class="on">香港 HK</button><button data-r="tw">台灣 TW</button></div>
+      <div class="chips" id="hitRegion"><button data-r="hk" class="on">香港 HK</button><button data-r="tw">台灣 TW</button><button data-r="us">US</button><button data-r="uk">UK</button></div>
       <div class="hityear">
         <button type="button" id="hitPrev" aria-label="Earlier year">‹</button>
         <select id="hitYear" aria-label="Year"></select>
@@ -2009,9 +2009,10 @@ $("songList").addEventListener("click", (e) => {
   searchSongs(q, (song && song.local) || []);
 });
 
-// ---------------- Hits: Hong Kong / Taiwan songs by year ----------------
-// app/hits.json, compiled from Chinese Wikipedia by tools/build_hits.py:
-// { sources: [...], hk: { "1985": [[title, singer, [source index...]], ...] }, tw: {...} }.
+// ---------------- Hits: Hong Kong / Taiwan / US / UK songs by year ----------------
+// app/hits.json, compiled from Chinese and English Wikipedia by tools/build_hits.py:
+// { sources: [...], hk: { "1985": [[title, singer, [source index...]], ...] }, tw, us, uk: {...} }.
+// US and UK lists are the year-end top 20, in chart order.
 // Loaded the first time the Hits tab opens. Tap a song to search YouTube for it.
 const hits = { data: null, loading: null, region: pref.get("hitRegion", "hk"), year: pref.get("hitYear", {}) || {} };
 async function showHits() {
@@ -2021,21 +2022,28 @@ async function showHits() {
     try { hits.data = await hits.loading; }
     catch (err) { hits.loading = null; $("hitList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(err.message)}</div>`; return; }
   }
-  if (!["hk", "tw"].includes(hits.region)) hits.region = "hk";
+  if (!hits.data[hits.region]) hits.region = "hk";
   document.querySelectorAll("#hitRegion button").forEach((b) => b.classList.toggle("on", b.dataset.r === hits.region));
   const years = Object.keys(hits.data[hits.region]);
   let y = hits.year[hits.region];
   if (!years.includes(y)) y = years.includes("1990") ? "1990" : years[0];
   hits.year[hits.region] = y;
   $("hitYear").innerHTML = years.map((v) => `<option value="${v}"${v === y ? " selected" : ""}>${v}</option>`).join("");
-  const srcs = hits.data.sources.filter((s) => s.region === hits.region);
-  $("hitSrc").innerHTML = `Lists from Chinese Wikipedia (CC BY-SA): ` + srcs.map((s) =>
-    `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> ${s.years.join("–")}`).join(" · ") +
-    (hits.region === "tw" ? ". Taiwan has no list before 1989 or for 1996." : ".");
   renderHits();
 }
+// Where the lists come from; for US / UK it links the chosen year's Wikipedia page.
+function renderHitSrc() {
+  const srcs = hits.data.sources.filter((s) => s.region === hits.region), y = hits.year[hits.region];
+  const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  $("hitSrc").innerHTML = srcs.some((s) => s.pages)
+    ? `Year-end top 20 from English Wikipedia (CC BY-SA): ` + srcs.map((s) =>
+        `${link(s.url, s.name)} ${s.years.join("–")}` + (s.pages[y] && !$("hitFilter").value.trim() ? ` (${link(s.pages[y], y + " list")})` : "")).join(" · ") + "."
+    : `Lists from Chinese Wikipedia (CC BY-SA): ` + srcs.map((s) => `${link(s.url, s.name)} ${s.years.join("–")}`).join(" · ") +
+      (hits.region === "tw" ? ". Taiwan has no list before 1989 or for 1996." : ".");
+}
 // Song name without notes such as （國） or feat. ..., for the YouTube search.
-const hitQuery = (t, singer) => `${t.replace(/[（(][^）)]*[）)]/g, " ").replace(/\s+(feat|ft)\..*$/i, "").trim() || t} ${singer.split(/\s*[\/、]\s*/)[0]}`.trim();
+// A double A-side ("Song A / Song B") searches for its first song; "X featuring Y" for X.
+const hitQuery = (t, singer) => `${t.split(" / ")[0].replace(/[（(][^）)]*[）)]/g, " ").replace(/\s+(feat|ft)\..*$/i, "").trim() || t} ${singer.split(/\s*[\/、]\s*|\s+(?:featuring|feat\.|ft\.|with|vs\.?)\s+/i)[0]}`.trim();
 function renderHits() {
   const d = hits.data; if (!d) return;
   const reg = d[hits.region], y = hits.year[hits.region], years = Object.keys(reg);
@@ -2044,10 +2052,14 @@ function renderHits() {
   if (!f) { $("hitPrev").disabled = y === years[0]; $("hitNext").disabled = y === years[years.length - 1]; }
   const rows = f ? years.flatMap((yr) => reg[yr].filter(([t, s]) => t.toLowerCase().includes(f) || s.toLowerCase().includes(f)).map((x) => [yr, x]))
     : (reg[y] || []).map((x) => [y, x]);
-  const srcName = (i) => (d.sources[i].id === "rthk" ? "RTHK" : d.sources[i].id === "tvb" ? "TVB" : d.sources[i].id === "gma" ? "金曲獎" : "年度十大單曲");
-  $("hitList").innerHTML = rows.map(([yr, [t, s, src]]) => `<div class="sgrow" data-t="${esc(t)}" data-s="${esc(s)}">
-      <div><b>${esc(t)}</b><small>${esc(s)} · ${src.map(srcName).join(" · ")}</small></div>
-      ${f ? `<span class="yr">${yr}</span>` : ""}<span class="chev">⌕</span></div>`).join("")
+  const SRC = { rthk: "RTHK", tvb: "TVB", gma: "金曲獎", cmea: "年度十大單曲" };
+  const ranked = d.sources.some((s) => s.region === hits.region && s.pages);   // US / UK: chart order
+  // US / UK rows show their chart place (#1-#20); HK / TW rows the awards that listed them.
+  const tag = (yr, x, src) => ranked ? `#${reg[yr].indexOf(x) + 1}` : src.map((i) => SRC[d.sources[i].id] || d.sources[i].name).join(" · ");
+  renderHitSrc();
+  $("hitList").innerHTML = rows.map(([yr, x]) => { const [t, s, src] = x; return `<div class="sgrow" data-t="${esc(t)}" data-s="${esc(s)}">
+      <div><b>${esc(t)}</b><small>${esc(s)} · ${tag(yr, x, src)}</small></div>
+      ${f ? `<span class="yr">${yr}</span>` : ""}<span class="chev">⌕</span></div>`; }).join("")
     || `<div class="empty">${f ? "No song or singer matches." : "No songs for this year."}</div>`;
 }
 function setHitYear(y) {
