@@ -110,6 +110,16 @@
   body.remote:not([data-view="add"]) #tabHistory,
   body.remote:not([data-view="playlist"]) #tabPlaylist { display: none !important; }
   body.remote #addForm { border-bottom: 0; padding-bottom: 6px; }
+  body.remote:not([data-sub="youtube"]) #addForm { display: none !important; }
+  .ythint { display: none; }
+  body.remote .ythint { display: block; margin: 4px 0 0; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  /* Phones: YouTube results open as a popup over the page. */
+  body.remote #searchResults { position: fixed; inset: 0; z-index: 48; max-height: none; overflow-y: auto; border: 0;
+    background: var(--panel); padding: env(safe-area-inset-top) 8px calc(16px + env(safe-area-inset-bottom)); }
+  body.remote #searchResults .results-head:first-child { position: sticky; top: 0; z-index: 1; background: var(--panel);
+    padding: 12px 8px; margin: 0 -8px 6px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--text); font-weight: 600; }
+  body.remote #searchResults .results-head:first-child button { padding: 8px 14px; font-size: 14px; }
+  body.remote.sheet-open { overflow: hidden; }
   .seg { display: none; }
   body.remote .seg { display: flex; margin: 8px 16px 0; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
   .seg button { flex: 1; border: 0; border-radius: 9px; background: transparent; color: var(--dim); padding: 9px; }
@@ -471,18 +481,19 @@
       <button id="inviteBtn" class="primary">Show QR</button>
     </div>
     <div class="addnow hidden" id="addNow"><span id="addNowWho">Now singing</span><b id="addNowTitle"></b></div>
+    <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
+      <button type="button" data-sub="youtube" class="on">YouTube</button><button type="button" data-sub="singers">Singers</button><button type="button" data-sub="history">History</button>
+    </div>
     <form id="addForm">
       <input id="url" type="search" enterkeyhint="search" placeholder="Song name or YouTube link" autocomplete="off" required>
       <input id="singer" placeholder="Your name (optional)" maxlength="20">
       <button class="primary" type="submit" id="addSubmit">Search YouTube</button>
       <div class="msg" id="msg"></div>
+      <p class="ythint">Type a song name and tap Search YouTube: the results open in a popup. A YouTube link adds the song straight away.</p>
     </form>
     <div class="results hidden" id="searchResults">
-      <div class="results-head"><span id="resultsFor"></span><button type="button" id="resultsClose">✕ Close</button></div>
+      <div class="results-head"><span id="resultsFor"></span><button type="button" id="resultsClose" aria-label="Close the results">✕ Close</button></div>
       <div id="resultsList"></div>
-    </div>
-    <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
-      <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="history">History</button>
     </div>
     <div class="tabs">
       <button data-tab="playlist" class="on">Playlist <span class="count" id="plCount">0</span></button>
@@ -903,7 +914,8 @@ let resultsLocal = [];
 async function searchSongs(q, local = []) {
   const seq = ++searchSeq;
   resultsQuery = q; results = []; resultsLocal = local || [];
-  $("searchResults").classList.remove("hidden");
+  $("searchResults").classList.remove("hidden"); document.body.classList.add("sheet-open");
+  $("searchResults").scrollTop = 0;
   $("resultsFor").textContent = `Searching YouTube for “${q}”…`;
   $("resultsList").innerHTML = localResultsHTML() + `<div class="empty">Searching YouTube…</div>`;
   $("addSubmit").disabled = true;
@@ -977,7 +989,7 @@ $("resultsList").addEventListener("click", (e) => {
 function clearResults() {
   ++searchSeq;                              // a search still running is ignored
   results = []; resultsLocal = []; $("resultsList").innerHTML = "";
-  $("searchResults").classList.add("hidden");
+  $("searchResults").classList.add("hidden"); document.body.classList.remove("sheet-open");
   $("addSubmit").disabled = false;
 }
 $("resultsClose").onclick = clearResults;
@@ -995,19 +1007,21 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 }));
 // Show the TV side panel's Playlist tab (used after picking a song from Singers).
 function showPlaylistTab() {
-  if (isRemote) { window.scrollTo(0, 0); return; }   // phones: results show above the singers, on Add songs
+  if (isRemote) return;   // phones: the results open in a popup over Singers
   document.querySelector('.tabs button[data-tab="playlist"]').click();
 }
 
 // Phone view: the bottom tabs switch between Remote (dashboard), Add songs and Playlist.
-// Add songs holds the search and, below it, Singers or History (addSub).
-let addSub = pref.get("addSub", "singers") === "history" ? "history" : "singers";
+// Add songs has three ways to find a song (addSub): YouTube (search box; the
+// results open in a popup), Singers and History.
+let addSub = ["youtube", "singers", "history"].includes(pref.get("addSub", "youtube")) ? pref.get("addSub", "youtube") : "youtube";
 function setView(view) {
   if (view === "singers" || view === "history") { addSub = view; view = "add"; }   // older saved views
   if (!["dashboard", "add", "playlist"].includes(view)) view = "dashboard";
   document.body.dataset.view = view;
   document.querySelectorAll("#bottomNav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
   currentTab = view === "add" ? addSub : view;
+  document.body.dataset.sub = addSub;
   document.querySelectorAll("#addSeg button").forEach((b) => b.classList.toggle("on", b.dataset.sub === addSub));
   $("tabPlaylist").classList.toggle("hidden", view !== "playlist");
   $("tabHistory").classList.toggle("hidden", currentTab !== "history");
