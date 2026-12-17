@@ -1,28 +1,39 @@
-"""Build app/hits.json: yearly hit songs for Hong Kong and Taiwan.
+"""Build app/hits.json: yearly hit songs for Hong Kong, Taiwan, the US and the UK.
 
-The lists come from Chinese Wikipedia (text under CC BY-SA 4.0), read once
-here and shipped with the app, so the "Hits" list works offline.
+The lists come from Wikipedia (text under CC BY-SA 4.0), read once here and
+shipped with the app, so the "Hits" list works offline.
 
-    python tools/build_hits.py            # writes app/hits.json
+    python tools/build_hits.py                  # rebuilds every region
+    python tools/build_hits.py --regions us,uk  # rebuilds only these, keeps the rest
 
-Sources (each a Wikipedia page; the year of each list is the year of the songs):
-  Hong Kong  RTHK 十大中文金曲 (1978+), TVB 勁歌金曲獎 (1982+)
+Sources (the year of each list is the year of the songs):
+  Hong Kong  RTHK 十大中文金曲 (1978+), TVB 勁歌金曲獎 (1982+)       Chinese Wikipedia
   Taiwan     金曲獎 年度歌曲 nominees (1989-1995, 2005+),
-             中華音樂人交流協會 年度十大單曲 (1997+)
+             中華音樂人交流協會 年度十大單曲 (1997+)                Chinese Wikipedia
+  US         Billboard Year-End Hot 100, top 20 (1976+)                English Wikipedia,
+             "Billboard Year-End Hot 100 singles of <year>"
+  UK         Official Charts year-end best sellers, top 20 (1976+)     English Wikipedia,
+             "<year> in British music" or "<year> in British music charts"
 
 Needs only the Python standard library.
 """
 from __future__ import annotations
 
+import argparse
 import datetime
+import html
 import json
 import re
 import sys
 import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 API = "https://zh.wikipedia.org/w/api.php"
+EN_API = "https://en.wikipedia.org/w/api.php"
+REGIONS = ("hk", "tw", "us", "uk")
+EN_FIRST_YEAR, EN_TOP = 1976, 20
 OUT = Path(__file__).resolve().parent.parent / "app" / "hits.json"
 
 # id, region, short label, Wikipedia page, how to read it
@@ -38,12 +49,15 @@ SINGER_COL = re.compile(r"歌手|主唱|演唱")
 YEAR = re.compile(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)")
 
 
-def fetch_wikitext(title: str) -> str:
-    q = urllib.parse.urlencode({"action": "parse", "prop": "wikitext", "page": title, "redirects": 1,
-                                "format": "json", "formatversion": 2})
-    req = urllib.request.Request(f"{API}?{q}", headers={"User-Agent": "KaraokeHitsBuilder/1.0"})
+def api_get(api: str, **params) -> dict:
+    q = urllib.parse.urlencode({**params, "redirects": 1, "format": "json", "formatversion": 2})
+    req = urllib.request.Request(f"{api}?{q}", headers={"User-Agent": "KaraokeHitsBuilder/1.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)["parse"]["wikitext"]
+        return json.load(r)
+
+
+def fetch_wikitext(title: str) -> str:
+    return api_get(API, action="parse", prop="wikitext", page=title)["parse"]["wikitext"]
 
 
 # ---------------- wikitext helpers ----------------
@@ -217,14 +231,140 @@ def read_gma(text: str):
                     found.append((year, title, clean(m.group(1))))
     return found
 
+# ---------------- US / UK: year-end charts from English Wikipedia ----------------
+class _Tables(HTMLParser):
+    """Collects every <table> of a page as rows of (is_header, rowspan, text) cells,
+    leaving out footnote marks, hidden sort keys and styles."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables, self._stack, self._cell, self._skip = [], [], None, 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if self._skip:
+            if tag not in ("br", "img", "meta", "link", "wbr"): self._skip += 1
+            return
+        cls, style = a.get("class") or "", (a.get("style") or "").replace(" ", "")
+        if (tag in ("style", "script") or (tag == "sup" and "reference" in cls)
+                or "sortkey" in cls or "display:none" in style):
+            self._skip = 1
+            return
+        if tag == "table":
+            self._stack.append([]); self.tables.append(self._stack[-1])
+        elif tag == "tr" and self._stack:
+            self._stack[-1].append([])
+        elif tag in ("td", "th") and self._stack and self._stack[-1]:
+            span = a.get("rowspan") or "1"
+            self._cell = [tag == "th", int(span) if span.isdigit() else 1, ""]
+            self._stack[-1][-1].append(self._cell)
+        elif tag == "br" and self._cell is not None:
+            self._cell[2] += " "
+
+    def handle_endtag(self, tag):
+        if self._skip:
+            self._skip -= 1
+            return
+        if tag == "table" and self._stack:
+            self._stack.pop(); self._cell = None
+        elif tag in ("td", "th"):
+            self._cell = None
+
+    def handle_data(self, data):
+        if self._cell is not None and not self._skip:
+            self._cell[2] += data
+
+
+def read_year_end(page_html: str, top: int = EN_TOP):
+    """First table with a Title and an Artist column: its first `top` (title, artist) rows, in rank order."""
+    p = _Tables(); p.feed(page_html)
+    for rows in p.tables:
+        g = grid(rows)
+        if not g: continue
+        hi = next((i for i, r in enumerate(g) if len(r) > 1 and all(h for h, _ in r)), 0)
+        heads = [re.sub(r"\s+", " ", t).strip().lower() for _, t in g[hi]]
+        ti = next((i for i, h in enumerate(heads) if re.match(r"(title|song|single)", h)), None)
+        ai = next((i for i, h in enumerate(heads) if h.startswith("artist")), None)
+        if ti is None or ai is None: continue
+        out = []
+        for r in g[hi + 1:]:
+            if len(r) <= max(ti, ai): continue
+            t = re.sub(r"\s+", " ", r[ti][1].replace('"', "")).strip()
+            a = re.sub(r"\s+", " ", r[ai][1]).strip()
+            if not t or not a or (out and out[-1][0] == t): continue
+            out.append((t, a))
+            if len(out) >= top: break
+        if len(out) >= 10:
+            return out
+    return None
+
+
+def en_section_html(page: str, heading: re.Pattern | None):
+    """(page title, html) of a page, or of its first section whose heading matches."""
+    sections = api_get(EN_API, action="parse", prop="sections", page=page)
+    if "error" in sections: return None
+    title = sections["parse"]["title"]
+    for sec in ([None] if heading is None else
+                [s for s in sections["parse"]["sections"] if heading.search(html.unescape(s["line"]))]):
+        extra = {} if sec is None else {"section": sec["index"]}
+        text = api_get(EN_API, action="parse", prop="text", page=title, **extra)["parse"]["text"]
+        yield title, text
+
+
+UK_PAGES = [  # where Wikipedia keeps each year's UK year-end singles table, tried in order
+    ("{y} in British music", re.compile(r"^(best[- ]selling singles|top singles of the year)$", re.I)),
+    ("{y} in British music charts", re.compile(r"year[- ]end|selling singles|top singles|singles of the year", re.I)),
+]
+
+
+def read_en(region: str, last_year: int):
+    """{year: (page title, [(title, artist)...])} for 'us' or 'uk'."""
+    found = {}
+    for y in range(EN_FIRST_YEAR, last_year + 1):
+        tries = ([("Billboard Year-End Hot 100 singles of {y}", None)] if region == "us" else UK_PAGES)
+        for page, heading in tries:
+            got = next(((t, s) for t, h in en_section_html(page.format(y=y), heading) or []
+                        if (s := read_year_end(h)) and len(s) >= EN_TOP), None)
+            if got:
+                found[y] = got; break
+        else:
+            print(f"{region} {y}: no year-end table found", file=sys.stderr)
+    return found
+
+
+EN_SOURCES = {  # region: (id, short label, about-the-chart page)
+    "us": ("billboard", "Billboard Year-End Hot 100", "Billboard Hot 100"),
+    "uk": ("ukchart", "UK year-end singles (Official Charts)", "UK singles chart"),
+}
+
+
+def en_url(title: str) -> str:
+    return "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+
+
+def add_en_region(data: dict, region: str, found: dict):
+    """Put one US/UK region into data, as hk/tw are: {year: [[title, artist, [source index]]]},
+    with the page of each year kept in the source's "pages"."""
+    sid, label, about = EN_SOURCES[region]
+    data["sources"] = [s for s in data["sources"] if s["id"] != sid]
+    idx = len(data["sources"])
+    years = sorted(found)
+    data["sources"].append({"id": sid, "region": region, "name": label, "page": about, "url": en_url(about),
+                            "songs": sum(len(found[y][1]) for y in years),
+                            "years": [years[0], years[-1]] if years else [],
+                            "pages": {str(y): en_url(found[y][0]) for y in years}})
+    data[region] = {str(y): [[t, a, [idx]] for t, a in found[y][1]] for y in years}
+
 
 def song_key(title: str) -> str:
     return re.sub(r"[\W_]+", "", title.lower())
 
 
-def build(fetch=fetch_wikitext) -> dict:
-    data = {"generated": datetime.date.today().isoformat(),
-            "license": "Song lists from Chinese Wikipedia, CC BY-SA 4.0",
+LICENSE = "Song lists from Chinese and English Wikipedia, CC BY-SA 4.0"
+
+
+def build_zh(fetch=fetch_wikitext) -> dict:
+    data = {"generated": datetime.date.today().isoformat(), "license": LICENSE,
             "sources": [], "hk": {}, "tw": {}}
     for idx, (sid, region, label, page, kind) in enumerate(SOURCES):
         text = prepare(fetch(page))
@@ -249,18 +389,49 @@ def build(fetch=fetch_wikitext) -> dict:
     return data
 
 
+def build(regions=REGIONS, old: dict | None = None) -> dict:
+    """Rebuild `regions`; every other region (and its sources) is kept from `old`."""
+    old = old or {"sources": []}
+    if {"hk", "tw"} & set(regions):
+        data = build_zh()
+        for region in ("hk", "tw"):          # a region not asked for keeps its old list
+            if region not in regions and region in old:
+                data[region] = old[region]
+    else:
+        data = {"sources": [s for s in old["sources"] if s["region"] in ("hk", "tw")],
+                "hk": old.get("hk", {}), "tw": old.get("tw", {})}
+    data["generated"], data["license"] = datetime.date.today().isoformat(), LICENSE
+    last = datetime.date.today().year - 1    # the latest full year
+    for region in ("us", "uk"):
+        if region in regions:
+            add_en_region(data, region, read_en(region, last))
+        elif region in old:
+            data["sources"] += [s for s in old["sources"] if s["region"] == region]
+            data[region] = old[region]
+            # source indexes of a kept region follow its source's new place in the list
+            new_i = len(data["sources"]) - 1
+            data[region] = {y: [[t, a, [new_i]] for t, a, _ in songs] for y, songs in old[region].items()}
+    return data
+
+
 def dumps(d: dict) -> str:
     """Compact JSON with one year per line, so a rebuild gives a readable diff."""
     j = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
-    head = ",".join(f"{j(k)}:{j(v)}" for k, v in d.items() if k not in ("sources", "hk", "tw"))
+    regions = [r for r in REGIONS if r in d]
+    head = ",".join(f"{j(k)}:{j(v)}" for k, v in d.items() if k not in ("sources", *REGIONS))
     parts = ["{" + head + ",", '"sources":[', ",\n".join(j(x) for x in d["sources"]) + "],"]
-    for i, region in enumerate(("hk", "tw")):
+    for i, region in enumerate(regions):
         rows = ",\n".join(f"{j(y)}:{j(songs)}" for y, songs in d[region].items())
-        parts.append(f"{j(region)}:{{\n{rows}}}" + ("," if i == 0 else "}"))
+        parts.append(f"{j(region)}:{{\n{rows}}}" + ("," if i < len(regions) - 1 else "}"))
     return "\n".join(parts) + "\n"
 
 
 if __name__ == "__main__":
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
-    out.write_text(dumps(build()), encoding="utf-8")
-    print(f"wrote {out}", file=sys.stderr)
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("out", nargs="?", type=Path, default=OUT)
+    ap.add_argument("--regions", default=",".join(REGIONS), help="comma list of hk,tw,us,uk to rebuild")
+    args = ap.parse_args()
+    regions = [r.strip() for r in args.regions.split(",") if r.strip() in REGIONS]
+    old = json.loads(args.out.read_text(encoding="utf-8")) if args.out.exists() else None
+    args.out.write_text(dumps(build(regions, old)), encoding="utf-8")
+    print(f"wrote {args.out}", file=sys.stderr)

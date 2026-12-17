@@ -253,20 +253,28 @@ faster-whisper on GPU also needs the cuBLAS/cuDNN libraries; if it complains, ru
   and it looks exactly like fullscreen. On the TV: **F** toggles, **Esc**
   exits, or double-click the video.
 
-### Hits by year (Hong Kong / Taiwan)
+### Hits by year (Hong Kong / Taiwan / US / UK)
 
-On a phone, **Add songs → Hits** lists the hit songs of each year: pick 香港 HK or 台灣 TW,
+On a phone, **Add songs → Hits** lists the hit songs of each year: pick 香港 HK, 台灣 TW, US or UK,
 then a year (‹ › step through the years), or type in the box to find a song or singer in
 every year. Tap a song to search YouTube for it, then **+ Add** as usual.
 
 The lists ship with the app in `app/hits.json` (no internet needed to browse them). They are
-compiled from Chinese Wikipedia (CC BY-SA 4.0):
+compiled from Chinese and English Wikipedia (CC BY-SA 4.0):
 
 - Hong Kong: RTHK 十大中文金曲 (1978–) and TVB 勁歌金曲 (1982–2020)
 - Taiwan: 金曲獎 年度歌曲 nominees (1989–1995, 2005–) and 中華音樂人交流協會 年度十大單曲 (1997–2021).
   There is no Taiwan list before 1989 or for 1996.
+- US: the top 20 of the Billboard Year-End Hot 100, 1976–2025 (English Wikipedia,
+  "Billboard Year-End Hot 100 singles of <year>").
+- UK: the top 20 year-end best sellers of the Official Charts, 1976–2025 (English Wikipedia,
+  "<year> in British music" or "<year> in British music charts").
+
+US and UK songs are listed in chart order (#1–#20), with a link to that year's Wikipedia page.
 
 To refresh them: `python tools/build_hits.py` (standard library only; needs internet).
+`--regions us,uk` rebuilds only those regions and keeps the others; it also picks up the
+next year once Wikipedia has its year-end list.
 
 ## Settings (environment variables)
 
