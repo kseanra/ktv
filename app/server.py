@@ -541,7 +541,8 @@ async def delete_song(video_id: str):
 @app.get("/api/search")
 async def search(q: str, limit: int = 30):
     """Search YouTube by song name. Each result says whether that song is
-    already processed (ready to sing) or already in the playlist."""
+    already processed (ready to sing) or already in the playlist. Ready songs
+    come first; otherwise YouTube's order is kept."""
     q = q.strip()
     if not q:
         return []
@@ -557,6 +558,7 @@ async def search(q: str, limit: int = 30):
         job = manager.jobs.get(r["video_id"])
         ready = (job.status == "done") if job else (config.DATA_DIR / r["video_id"] / "instrumental.mp3").exists()
         out.append({**r, "ready": ready, "in_playlist": r["video_id"] in in_playlist})
+    out.sort(key=lambda r: not r["ready"])   # stable: keeps YouTube's order within each group
     return out
 
 
@@ -860,8 +862,8 @@ async def singers_add(body: SingerAdd):
 def _library_matches(songs: list[dict], singer: dict) -> None:
     """Mark each song with the matching songs already in the local library
     (song["local"]): the song title appears in the video title (or in the
-    lyrics name it was added with). Videos that also name the singer come
-    first; very short titles (1-2 characters, e.g. 愛) need the singer too."""
+    lyrics name it was added with). Ready songs come first, then videos
+    that also name the singer; very short titles (1-2 characters, e.g. 愛) need the singer too."""
     lib = []
     for h in manager.history():
         lib.append((h, catalog.search_key(f'{h["title"]} {h.get("lyrics_query") or ""}')))
@@ -881,7 +883,7 @@ def _library_matches(songs: list[dict], singer: dict) -> None:
                 found.append((0 if with_singer else 1, 0 if ready else 1,
                               {"video_id": h["video_id"], "title": h["title"], "duration": h["duration"],
                                "ready": ready, "has_lyrics": h["has_lyrics"], "with_singer": with_singer}))
-        found.sort(key=lambda x: (x[0], x[1]))
+        found.sort(key=lambda x: (x[1], x[0]))   # ready first, then with the singer
         song["local"] = [f[2] for f in found[:3]]
 
 
