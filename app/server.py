@@ -41,6 +41,9 @@ log = logging.getLogger("karaoke")
 
 manager = JobManager(make_pipeline(), config.DATA_DIR, config.DOWNLOAD_WORKERS, config.MODEL_WORKERS)
 playlist: list[dict] = []      # [{"video_id", "singer"}]; playlist[0] is now playing
+# Names of the people who joined from a phone (QR code), first one first. The TV
+# shows its home screen (name + QR code) until someone joins or a song is added.
+members: list[str] = []
 # Player settings shared by the TV and every phone. "rev" goes up on each change
 # so a page can ignore a stale poll that was sent before its own change landed.
 player = {"mode": "inst", "show_lyrics": True, "fullscreen": False, "paused": False,
@@ -129,7 +132,7 @@ async def lifespan(app: FastAPI):
     await manager.stop()
 
 
-app = FastAPI(title="Karaoke prototype", lifespan=lifespan)
+app = FastAPI(title="Karaoken", lifespan=lifespan)
 
 
 # ---- live updates: the state is pushed to every page over a WebSocket ----
@@ -323,6 +326,22 @@ def join(request: Request):
     return {"url": url, "qr_url": url + "/?start=1"}
 
 
+class JoinBody(BaseModel):
+    name: str
+
+
+@app.post("/api/join")
+def join_as(body: JoinBody):
+    """A phone signed in with its singer's name (also sent again when a phone
+    with a saved name opens the page, e.g. after the server restarted)."""
+    name = body.name.strip()[:20]
+    if not name:
+        raise HTTPException(400, "a name is needed")
+    if name not in members:
+        members.append(name)
+    return {"members": members}
+
+
 @app.get("/qr.svg")
 def qr_code(request: Request, start: int = 1):
     """QR code of the join address, drawn here so it works without internet.
@@ -479,6 +498,7 @@ def state():
         "workers": {"download": config.DOWNLOAD_WORKERS, "model": config.MODEL_WORKERS},
         "queues": manager.queue_depths(),
         "player": player,
+        "members": members,
         "mock": config.MOCK,
         "voice_labels": config.VOICE_LABELS,
     }

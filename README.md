@@ -1,4 +1,4 @@
-# Karaoke prototype
+# Karaoken
 
 A minimal working version of the DimSing-style pipeline:
 
