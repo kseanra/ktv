@@ -7,7 +7,7 @@ here and shipped with the app, so the "Hits" list works offline.
 
 Sources (each a Wikipedia page; the year of each list is the year of the songs):
   Hong Kong  RTHK 十大中文金曲 (1978+), TVB 勁歌金曲獎 (1982+)
-  Taiwan     金曲獎 年度歌曲 nominees (ceremony year - 1; 1989-1995, 2005+),
+  Taiwan     金曲獎 年度歌曲 nominees (1989-1995, 2005+),
              中華音樂人交流協會 年度十大單曲 (1997+)
 
 Needs only the Python standard library.
@@ -200,15 +200,25 @@ def read_gma(text: str):
         for cells in g:
             if any(h for h, _ in cells): continue
             texts = [t for _, t in cells]
-            year = next((last_year(t.split("<br")[0]) for t in texts if re.match(r"\s*(19|20)\d\d", clean(t))), None)
+            ycell = next((t for t in texts if re.match(r"\s*(19|20)\d\d", clean(t))), None)
+            if not ycell: continue
+            year = last_year(ycell.split("<br")[0])
+            m = re.search(r"第\s*(\d+)\s*屆", ycell)
+            # The 2nd-6th awards (Dec 1990 - 1994) were held late in the year of
+            # their songs; the others early in the next year.
+            if not (m and 2 <= int(m.group(1)) <= 6): year -= 1
             for t in texts:
                 if "演唱者" not in t: continue
                 c = clean(t.replace("<br/>", "\n").replace("<br />", "\n"))
                 title = clean(re.split(r"／|\n|《", t.replace("<br/>", "\n"), maxsplit=1)[0])
                 m = re.search(r"演唱者[:：]\s*(.*?)\s*(?:／|$)", c)
-                if year and title and m:
-                    found.append((year - 1, title, clean(m.group(1))))
+                if title and m:
+                    found.append((year, title, clean(m.group(1))))
     return found
+
+
+def song_key(title: str) -> str:
+    return re.sub(r"[\W_]+", "", title.lower())
 
 
 def build(fetch=fetch_wikitext) -> dict:
@@ -225,7 +235,7 @@ def build(fetch=fetch_wikitext) -> dict:
         bucket = data[region]
         for year, title, singer in rows:
             lst = bucket.setdefault(str(year), [])
-            same = next((s for s in lst if s[0] == title), None)
+            same = next((s for s in lst if song_key(s[0]) == song_key(title)), None)
             if same:
                 if idx not in same[2]: same[2].append(idx)
             else:
