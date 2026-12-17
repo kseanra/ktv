@@ -1070,6 +1070,13 @@ def get_scores(video_id: str | None = None, limit: int = 20):
     return sorted(rows, key=lambda r: -r.get("time", 0))[:limit]
 
 
+@app.get("/api/hits")
+def hits():
+    """Hong Kong / Taiwan hit songs by year (app/hits.json, built by tools/build_hits.py)."""
+    return FileResponse(config.ROOT / "app" / "hits.json", media_type="application/json",
+                        headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/api/history")
 def history():
     """All songs downloaded before (finished or not), most recently played first."""
