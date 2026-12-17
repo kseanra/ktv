@@ -249,8 +249,18 @@ def build(fetch=fetch_wikitext) -> dict:
     return data
 
 
+def dumps(d: dict) -> str:
+    """Compact JSON with one year per line, so a rebuild gives a readable diff."""
+    j = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+    head = ",".join(f"{j(k)}:{j(v)}" for k, v in d.items() if k not in ("sources", "hk", "tw"))
+    parts = ["{" + head + ",", '"sources":[', ",\n".join(j(x) for x in d["sources"]) + "],"]
+    for i, region in enumerate(("hk", "tw")):
+        rows = ",\n".join(f"{j(y)}:{j(songs)}" for y, songs in d[region].items())
+        parts.append(f"{j(region)}:{{\n{rows}}}" + ("," if i == 0 else "}"))
+    return "\n".join(parts) + "\n"
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
-    d = build()
-    out.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    out.write_text(dumps(build()), encoding="utf-8")
     print(f"wrote {out}", file=sys.stderr)

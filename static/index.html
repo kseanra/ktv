@@ -108,6 +108,7 @@
   body.remote:not([data-view="add"]) #addSeg,
   body.remote:not([data-view="add"]) #tabSingers,
   body.remote:not([data-view="add"]) #tabHistory,
+  body.remote:not([data-view="add"]) #tabHits,
   body.remote:not([data-view="playlist"]) #tabPlaylist { display: none !important; }
   body.remote #addForm { border-bottom: 0; padding-bottom: 6px; }
   body.remote:not([data-sub="youtube"]) #addForm { display: none !important; }
@@ -284,6 +285,14 @@
   .sghead b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sghead small { display: block; color: var(--dim); font-size: 12px; }
   .sghead button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+  /* Hits: songs by year (Hong Kong / Taiwan) */
+  .hityear { display: flex; gap: 8px; padding: 8px 8px 0; }
+  .hityear select { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; text-align: center; }
+  .hityear button { padding: 0 16px; font-size: 20px; line-height: 1; }
+  .hityear button:disabled { opacity: .35; }
+  .sgrow .yr { flex: none; font-size: 12px; color: var(--dim); }
+  .hitsrc { margin: 4px 0 0; padding: 8px 12px 12px; font-size: 11px; color: var(--dim); line-height: 1.5; }
+  .hitsrc a { color: inherit; }
   .more { display: block; margin: 8px auto 4px; padding: 7px 18px; font-size: 13px; }
   /* YouTube search results (Playlist tab on phones, side panel on the TV) */
   .results { border-bottom: 1px solid var(--line); padding: 4px 8px 8px; max-height: 50vh; overflow-y: auto; }
@@ -482,7 +491,7 @@
     </div>
     <div class="addnow hidden" id="addNow"><span id="addNowWho">Now singing</span><b id="addNowTitle"></b></div>
     <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
-      <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
+      <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="hits">Hits</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
     </div>
     <form id="addForm">
       <input id="url" type="search" enterkeyhint="search" placeholder="Song name or YouTube link" autocomplete="off" required>
@@ -499,6 +508,7 @@
       <button data-tab="playlist" class="on">Playlist <span class="count" id="plCount">0</span></button>
       <button data-tab="history">History <span class="count" id="histCount">0</span></button>
       <button data-tab="singers">Singers</button>
+      <button data-tab="hits">Hits</button>
     </div>
     <div id="tabPlaylist" style="display:contents">
       <div class="stats" id="stats"></div>
@@ -534,6 +544,17 @@
         <div class="chips" id="songSort"><button data-s="popular" class="on">Popular</button><button data-s="az">A–Z</button><button data-s="year">Newest</button></div>
         <div class="list" id="songList"></div>
       </div>
+    </div>
+    <div id="tabHits" class="hidden" style="display:contents">
+      <div class="chips" id="hitRegion"><button data-r="hk" class="on">香港 HK</button><button data-r="tw">台灣 TW</button></div>
+      <div class="hityear">
+        <button type="button" id="hitPrev" aria-label="Earlier year">‹</button>
+        <select id="hitYear" aria-label="Year"></select>
+        <button type="button" id="hitNext" aria-label="Later year">›</button>
+      </div>
+      <div class="search"><input id="hitFilter" type="search" placeholder="Find a song or singer in every year" autocomplete="off"></div>
+      <div class="list" id="hitList"></div>
+      <p class="hitsrc" id="hitSrc"></p>
     </div>
     <a class="tvlink" id="tvLink" href="/?tv">Use this device as the TV screen</a>
   </aside>
@@ -1002,8 +1023,10 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   $("tabPlaylist").classList.toggle("hidden", currentTab !== "playlist");
   $("tabHistory").classList.toggle("hidden", currentTab !== "history");
   $("tabSingers").classList.toggle("hidden", currentTab !== "singers");
+  $("tabHits").classList.toggle("hidden", currentTab !== "hits");
   if (currentTab === "history") loadHistory();
   if (currentTab === "singers") setTimeout(showSingers);
+  if (currentTab === "hits") setTimeout(showHits);
 }));
 // Show the TV side panel's Playlist tab (used after picking a song from Singers).
 function showPlaylistTab() {
@@ -1013,8 +1036,8 @@ function showPlaylistTab() {
 
 // Phone view: the bottom tabs switch between Remote (dashboard), Add songs and Playlist.
 // Add songs has three ways to find a song (addSub): Singers (the default),
-// YouTube (search box; the results open in a popup) and History.
-let addSub = ["youtube", "singers", "history"].includes(pref.get("addSub", "singers")) ? pref.get("addSub", "singers") : "singers";
+// Hits (songs by year), YouTube (search box; the results open in a popup) and History.
+let addSub = ["youtube", "singers", "hits", "history"].includes(pref.get("addSub", "singers")) ? pref.get("addSub", "singers") : "singers";
 function setView(view) {
   if (view === "singers" || view === "history") { addSub = view; view = "add"; }   // older saved views
   if (!["dashboard", "add", "playlist"].includes(view)) view = "dashboard";
@@ -1026,8 +1049,10 @@ function setView(view) {
   $("tabPlaylist").classList.toggle("hidden", view !== "playlist");
   $("tabHistory").classList.toggle("hidden", currentTab !== "history");
   $("tabSingers").classList.toggle("hidden", currentTab !== "singers");
+  $("tabHits").classList.toggle("hidden", currentTab !== "hits");
   if (currentTab === "history") loadHistory();
   if (currentTab === "singers") setTimeout(showSingers);   // after the page script has run (restored view)
+  if (currentTab === "hits") setTimeout(showHits);
   pref.set("view", view); pref.set("addSub", addSub);
   window.scrollTo(0, 0);
 }
@@ -1982,6 +2007,71 @@ $("songList").addEventListener("click", (e) => {
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
   searchSongs(q, (song && song.local) || []);
+});
+
+// ---------------- Hits: Hong Kong / Taiwan songs by year ----------------
+// app/hits.json, compiled from Chinese Wikipedia by tools/build_hits.py:
+// { sources: [...], hk: { "1985": [[title, singer, [source index...]], ...] }, tw: {...} }.
+// Loaded the first time the Hits tab opens. Tap a song to search YouTube for it.
+const hits = { data: null, loading: null, region: pref.get("hitRegion", "hk"), year: pref.get("hitYear", {}) || {} };
+async function showHits() {
+  if (!hits.data) {
+    $("hitList").innerHTML = `<div class="empty">Loading…</div>`;
+    hits.loading = hits.loading || fetch("/api/hits").then((r) => { if (!r.ok) throw new Error("Could not load the song list"); return r.json(); });
+    try { hits.data = await hits.loading; }
+    catch (err) { hits.loading = null; $("hitList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(err.message)}</div>`; return; }
+  }
+  if (!["hk", "tw"].includes(hits.region)) hits.region = "hk";
+  document.querySelectorAll("#hitRegion button").forEach((b) => b.classList.toggle("on", b.dataset.r === hits.region));
+  const years = Object.keys(hits.data[hits.region]);
+  let y = hits.year[hits.region];
+  if (!years.includes(y)) y = years.includes("1990") ? "1990" : years[0];
+  hits.year[hits.region] = y;
+  $("hitYear").innerHTML = years.map((v) => `<option value="${v}"${v === y ? " selected" : ""}>${v}</option>`).join("");
+  const srcs = hits.data.sources.filter((s) => s.region === hits.region);
+  $("hitSrc").innerHTML = `Lists from Chinese Wikipedia (CC BY-SA): ` + srcs.map((s) =>
+    `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> ${s.years.join("–")}`).join(" · ") +
+    (hits.region === "tw" ? ". Taiwan has no list before 1989 or for 1996." : ".");
+  renderHits();
+}
+// Song name without notes such as （國） or feat. ..., for the YouTube search.
+const hitQuery = (t, singer) => `${t.replace(/[（(][^）)]*[）)]/g, " ").replace(/\s+(feat|ft)\..*$/i, "").trim() || t} ${singer.split(/\s*[\/、]\s*/)[0]}`.trim();
+function renderHits() {
+  const d = hits.data; if (!d) return;
+  const reg = d[hits.region], y = hits.year[hits.region], years = Object.keys(reg);
+  const f = $("hitFilter").value.trim().toLowerCase();
+  $("hitYear").disabled = $("hitPrev").disabled = $("hitNext").disabled = !!f;
+  if (!f) { $("hitPrev").disabled = y === years[0]; $("hitNext").disabled = y === years[years.length - 1]; }
+  const rows = f ? years.flatMap((yr) => reg[yr].filter(([t, s]) => t.toLowerCase().includes(f) || s.toLowerCase().includes(f)).map((x) => [yr, x]))
+    : (reg[y] || []).map((x) => [y, x]);
+  const srcName = (i) => (d.sources[i].id === "rthk" ? "RTHK" : d.sources[i].id === "tvb" ? "TVB" : d.sources[i].id === "gma" ? "金曲獎" : "年度十大單曲");
+  $("hitList").innerHTML = rows.map(([yr, [t, s, src]]) => `<div class="sgrow" data-t="${esc(t)}" data-s="${esc(s)}">
+      <div><b>${esc(t)}</b><small>${esc(s)} · ${src.map(srcName).join(" · ")}</small></div>
+      ${f ? `<span class="yr">${yr}</span>` : ""}<span class="chev">⌕</span></div>`).join("")
+    || `<div class="empty">${f ? "No song or singer matches." : "No songs for this year."}</div>`;
+}
+function setHitYear(y) {
+  hits.year[hits.region] = y; pref.set("hitYear", hits.year);
+  renderHits(); $("hitYear").value = y;
+}
+$("hitRegion").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-r]"); if (!b) return;
+  hits.region = b.dataset.r; pref.set("hitRegion", hits.region); showHits();
+});
+$("hitYear").addEventListener("change", () => setHitYear($("hitYear").value));
+const stepHitYear = (n) => {
+  const years = Object.keys(hits.data[hits.region]); const i = years.indexOf(hits.year[hits.region]) + n;
+  if (i >= 0 && i < years.length) setHitYear(years[i]);
+};
+$("hitPrev").onclick = () => stepHitYear(-1);
+$("hitNext").onclick = () => stepHitYear(1);
+$("hitFilter").addEventListener("input", renderHits);
+$("hitList").addEventListener("click", (e) => {
+  const row = e.target.closest(".sgrow[data-t]"); if (!row) return;
+  const q = hitQuery(row.dataset.t, row.dataset.s);
+  showPlaylistTab();
+  $("url").value = q; updateSubmitLabel();
+  searchSongs(q);
 });
 
 // ---------------- lyrics editor ----------------
