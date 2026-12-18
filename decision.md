@@ -278,6 +278,12 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
 - Deezer often lists one singer several times (陳奕迅, 陈奕迅, Eason Chan): an
   exact name match with the most fans wins, the rest show as "Not the right
   singer?" buttons. Some singers have only an English name there (G.E.M.).
+- Update: every exact-name entry is combined (all Chinese-name entries, plus
+  the best-known Latin-name one), the same song kept once at its best rank;
+  譚詠麟 went from 0 songs to 41. Under 30 songs, Deezer's song search fills
+  in more songs by the same entries. Latin names are shared (Mayday is also
+  Derrick May's alias), so only one Latin entry; some singers (五月天,
+  謝霆鋒) are barely on Deezer at all: the "Popular" chip still has every song.
 - "Top hits" is the first, default chip in a singer's songs; the singer
   search also offers "★ Top songs of …" for any singer, Chinese list or not.
   Bracketed extras ("(Live)", "(from …)") are dropped from titles so the

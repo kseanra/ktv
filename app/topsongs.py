@@ -24,8 +24,11 @@ DEEZER = "https://api.deezer.com"
 LASTFM = "https://ws.audioscrobbler.com/2.0/"
 USER_AGENT = "Karaoken/1.0 ( https://github.com/kseanra/ktv )"
 LIMIT = 50
+MIN_SONGS = 30                   # fewer top songs than this: add songs from the song search
+MAX_MERGE = 4                    # Deezer entries of one singer to combine
 CACHE_SECONDS = 12 * 3600
 
+_CJK = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 # Brackets after a song name: "(Live)", "(feat. ...)", "(from the series ...)".
 _EXTRA = re.compile(r"\s*[(（\[][^)）\]]*[)）\]]")
 
@@ -60,40 +63,101 @@ def _simplified(s: str) -> str:
         return s
 
 
-def _find_artists(names: list[str]) -> list[dict]:
-    """Deezer artists for the first name that finds any; best match first.
-    An exact name match wins over Deezer's own relevance order. Deezer often
-    knows a Chinese singer only by the Simplified name (邓紫棋, not 鄧紫棋), so
-    that is tried last."""
+def _find_artists(names: list[str]) -> tuple[list[dict], list[dict]]:
+    """(matches, others). Deezer often lists one singer several times, each
+    with only some of the songs: 譚詠麟 and Alan Tam, 容祖兒 / 容祖儿 / Joey Yung.
+    So every name is searched (also in Simplified Chinese), and every artist
+    whose name is exactly one of them is a match, most fans first. With no
+    exact match, Deezer's best guess is the match. others: other artists found."""
     names = names + [x for x in (_simplified(n) for n in names) if x not in names]
+    keys = {_norm(n) for n in names if _norm(n)}
+    found: dict[int, dict] = {}
+    first = None
     for q in names:
         if not q:
             continue
-        found = [_artist(a) for a in _get(f"{DEEZER}/search/artist", {"q": q, "limit": 10}).get("data") or []]
-        if not found:
-            continue
-        keys = {_norm(n) for n in names if n}
-        exact = [a for a in found if _norm(a["name"]) in keys]
-        if exact:
-            best = max(exact, key=lambda a: a["fans"])
-            found = [best] + [a for a in found if a is not best]
-        return found
-    return []
+        for a in (_artist(x) for x in _get(f"{DEEZER}/search/artist", {"q": q, "limit": 10}).get("data") or []):
+            found.setdefault(a["id"], a)
+            first = first or a
+    if not found:
+        return [], []
+    matches = sorted((a for a in found.values() if _norm(a["name"]) in keys), key=lambda a: -a["fans"])
+    if not matches:
+        matches = [first]
+    ids = {a["id"] for a in matches}
+    return matches, [a for a in found.values() if a["id"] not in ids]
+
+
+def _song(t: dict) -> dict | None:
+    title = (t.get("title_short") or t.get("title") or "").strip()
+    title = _EXTRA.sub("", title).strip() or title      # "这样很好 (Isha's Song) (from ...)" -> "这样很好"
+    if not title:
+        return None
+    return {"title": title, "full_title": t.get("title") or title,
+            "length": t.get("duration") or None, "album": (t.get("album") or {}).get("title") or "",
+            "rank": t.get("rank") or 0}
+
+
+def _searched_songs(names: list[str], ids: set[int]) -> list[dict]:
+    """More songs of these artists from Deezer's song search: an artist's
+    "top" list is sometimes only a few songs long."""
+    out = []
+    for q in names:
+        for t in _get(f"{DEEZER}/search", {"q": q, "limit": 100}).get("data") or []:
+            if (t.get("artist") or {}).get("id") in ids:
+                s = _song(t)
+                if s:
+                    out.append(s)
+    return out
+
+
+def _cjk_share(songs: list[dict]) -> float:
+    return sum(1 for x in songs if _CJK.search(x["title"])) / len(songs) if songs else 0.0
+
+
+def _pick(matches: list[dict], chinese: bool) -> tuple[list[dict], list[list[dict]]]:
+    """The artists (and their top songs) to combine: every match with a
+    Chinese name, plus one with a Latin name. Latin names are shared by many
+    artists (Mayday and MAYDAY!, several "Beyond"s), so only the best-known
+    is taken; for a Chinese singer known only by a Latin name, the one with
+    the most Chinese song titles (if many are)."""
+    cjk = [a for a in matches if _CJK.search(a["name"])][:MAX_MERGE]
+    latin = [a for a in matches if not _CJK.search(a["name"])][:3]
+    picked = [(a, _deezer_top(a["id"])) for a in cjk]
+    if latin:
+        if chinese and not cjk and len(latin) > 1:
+            tops = [(a, _deezer_top(a["id"])) for a in latin]
+            best = max(tops, key=lambda x: _cjk_share(x[1]))
+            picked.append(best if _cjk_share(best[1]) >= 0.3 else tops[0])
+        else:
+            picked.append((latin[0], _deezer_top(latin[0]["id"])))
+    picked.sort(key=lambda x: -x[0]["fans"])
+    return [a for a, _ in picked], [songs for _, songs in picked]
+
+
+def _merge(lists: list[list[dict]]) -> list[dict]:
+    """One list from several artists' top songs: the same song once (its best
+    rank), most played first."""
+    if len(lists) == 1 and len(lists[0]) >= MIN_SONGS:
+        return lists[0]
+    best: dict[str, dict] = {}
+    for songs in lists:
+        for s in songs:
+            k = _norm(s["title"])
+            if k not in best or s["rank"] > best[k]["rank"]:
+                best[k] = s
+    return sorted(best.values(), key=lambda s: -s["rank"])[:LIMIT]
 
 
 def _deezer_top(artist_id: int) -> list[dict]:
     rows = _get(f"{DEEZER}/artist/{artist_id}/top", {"limit": LIMIT}).get("data") or []
     songs, seen = [], set()
     for t in rows:
-        title = (t.get("title_short") or t.get("title") or "").strip()
-        title = _EXTRA.sub("", title).strip() or title      # "这样很好 (Isha's Song) (from ...)" -> "这样很好"
-        k = _norm(title)
-        if not title or k in seen:            # the same song twice (album + single, live ...)
+        s = _song(t)
+        if not s or _norm(s["title"]) in seen:    # the same song twice (album + single, live ...)
             continue
-        seen.add(k)
-        songs.append({"title": title, "full_title": t.get("title") or title,
-                      "length": t.get("duration") or None, "album": (t.get("album") or {}).get("title") or "",
-                      "rank": t.get("rank") or 0})
+        seen.add(_norm(s["title"]))
+        songs.append(s)
     return songs
 
 
@@ -111,12 +175,14 @@ def _lastfm_top(name: str) -> dict | None:
                        "listens": int(t.get("playcount") or 0)} for t in tracks if t.get("name")]}
 
 
-def top_songs(names: list[str], artist_id: int | None = None) -> dict:
+def top_songs(names: list[str], artist_id: int | None = None, chinese: bool = False) -> dict:
     """{source, artist: {id, name, fans, picture}, others: [artists], songs: [...]}, top song first.
     names: the singer's names to try in order (e.g. Chinese, then English).
-    artist_id: a Deezer artist picked from `others` (when the first match was wrong)."""
+    artist_id: a Deezer artist picked from `others` (when the first match was wrong).
+    chinese: a singer from the Chinese singer list (also true when a name is in Chinese)."""
     names = [n.strip() for n in names if n and n.strip()]
-    key = (artist_id, tuple(names))
+    chinese = chinese or any(_CJK.search(n) for n in names)
+    key = (artist_id, tuple(names), chinese)
     with _lock:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < CACHE_SECONDS:
@@ -127,10 +193,15 @@ def top_songs(names: list[str], artist_id: int | None = None) -> dict:
             a = _artist(_get(f"{DEEZER}/artist/{artist_id}", {}))
             res = {"source": "deezer", "artist": a, "others": [], "songs": _deezer_top(a["id"])}
         else:
-            found = _find_artists(names)
-            if found:
-                res = {"source": "deezer", "artist": found[0], "others": found[1:6],
-                       "songs": _deezer_top(found[0]["id"])}
+            matches, others = _find_artists(names)
+            if matches:
+                found = matches
+                matches, lists = _pick(matches, chinese)
+                others = [a for a in found if a not in matches] + others
+                if sum(len(x) for x in lists) < MIN_SONGS:
+                    lists.append(_searched_songs([a["name"] for a in matches], {a["id"] for a in matches}))
+                res = {"source": "deezer", "artist": matches[0], "merged": [a["name"] for a in matches],
+                       "others": others[:6], "songs": _merge(lists)}
     except Exception as e:  # noqa: BLE001
         log.warning("Deezer top songs for %s failed: %s", names or artist_id, e)
         if not config.LASTFM_KEY:

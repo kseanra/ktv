@@ -1993,6 +1993,7 @@ async function loadTop(id) {
   sgSongs.top = "loading"; renderSongs();
   const p = new URLSearchParams({ q: x.zh || x.name || "", alt: x.en || x.name || "" });
   if (id) p.set("id", id);
+  if (x.region) p.set("chinese", "1");      // from the Chinese singer list
   try {
     const r = await fetch(`/api/top-songs?${p}`);
     const d = await r.json();
@@ -2011,7 +2012,8 @@ function renderTop(f) {
   if (!t || t === "loading") { $("songList").innerHTML = `<div class="empty">Getting the top songs…</div>`; return; }
   if (t.error) { $("songList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(t.error)}</div>`; return; }
   const others = (t.others || []).map((a) => `<button type="button" data-aid="${a.id}">${esc(a.name)}${a.fans ? ` · ${fmtCount(a.fans)}` : ""}</button>`).join("");
-  const foot = `<div class="topalt">${t.source === "lastfm" ? "Ranking from Last.fm plays." : `Ranking from Deezer plays${t.artist ? ` for “${esc(t.artist.name)}”` : ""}.`}
+  const foot = `<div class="topalt">${t.source === "lastfm" ? "Ranking from Last.fm plays." : `Ranking from Deezer plays for ${(t.merged || (t.artist ? [t.artist.name] : [])).map((n) => `“${esc(n)}”`).join(" + ")}.`}
+    ${t.songs.length < 15 && !x.deezerOnly ? "<br>Deezer has few songs of this singer: <b>Popular</b> lists every song on MusicBrainz." : ""}
     ${others ? `<br>Not the right singer? ${others}` : ""}</div>`;
   if (!t.songs.length) {
     const nm = x.zh || x.name;

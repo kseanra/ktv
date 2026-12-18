@@ -903,12 +903,13 @@ async def singer_songs(mbid: str, refresh: bool = False):
 
 
 @app.get("/api/top-songs")
-async def top_songs(q: str = "", alt: str = "", id: int | None = None):
-    """A singer's top songs from Deezer (q: name, alt: another name to try, id: a Deezer artist)."""
+async def top_songs(q: str = "", alt: str = "", id: int | None = None, chinese: bool = False):
+    """A singer's top songs from Deezer (q: name, alt: another name to try, id: a Deezer artist,
+    chinese: the singer is from the Chinese singer list)."""
     if not (q.strip() or id):
         raise HTTPException(400, "Type a singer's name")
     try:
-        res = await asyncio.get_running_loop().run_in_executor(None, topsongs.top_songs, [q, alt], id)
+        res = await asyncio.get_running_loop().run_in_executor(None, topsongs.top_songs, [q, alt], id, chinese)
     except Exception as e:  # noqa: BLE001
         log.warning("top songs for %s failed: %s", q or id, e)
         raise HTTPException(502, "Could not reach Deezer for the top songs. Check the internet connection.")
