@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config
-from . import catalog, lyrics_sync, melody
+from . import catalog, lyrics_sync, melody, topsongs
 from .jobs import JobManager, _read_json
 from .pipeline import check_ffmpeg_for_ytdlp, check_js_runtime, extract_video_id, make_pipeline, search_youtube
 
@@ -900,6 +900,21 @@ async def singer_songs(mbid: str, refresh: bool = False):
     except Exception as e:  # noqa: BLE001
         log.warning("songs for %s failed: %s", mbid, e)
         raise HTTPException(502, "Could not get the songs from MusicBrainz. Check the internet connection.")
+
+
+@app.get("/api/top-songs")
+async def top_songs(q: str = "", alt: str = "", id: int | None = None):
+    """A singer's top songs from Deezer (q: name, alt: another name to try, id: a Deezer artist)."""
+    if not (q.strip() or id):
+        raise HTTPException(400, "Type a singer's name")
+    try:
+        res = await asyncio.get_running_loop().run_in_executor(None, topsongs.top_songs, [q, alt], id)
+    except Exception as e:  # noqa: BLE001
+        log.warning("top songs for %s failed: %s", q or id, e)
+        raise HTTPException(502, "Could not reach Deezer for the top songs. Check the internet connection.")
+    songs = [dict(x) for x in res["songs"]]          # the cached answer stays unmarked
+    _library_matches(songs, {"name": (res["artist"] or {}).get("name") or q, "zh": q, "en": alt})
+    return {**res, "songs": songs}
 
 
 # ---- singing score ----

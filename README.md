@@ -292,6 +292,7 @@ next year once Wikipedia has its year-end list.
 | `KARAOKE_MAX_DURATION` | 600 | reject videos longer than this (seconds) |
 | `KARAOKE_MAX_HEIGHT` | 720 | video resolution to download |
 | `KARAOKE_MOCK` | 0 | 1 = fake stages for testing |
+| `KARAOKE_LASTFM_KEY` | (none) | optional free Last.fm key: top songs from Last.fm when Deezer finds none |
 
 Pick the language in the form when you know it. Cantonese (`yue`) works properly
 only with `large-v3`. Smaller models have no Cantonese setting, so the app

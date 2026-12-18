@@ -291,6 +291,12 @@
   .hityear button { padding: 0 16px; font-size: 20px; line-height: 1; }
   .hityear button:disabled { opacity: .35; }
   .sgrow .yr { flex: none; font-size: 12px; color: var(--dim); }
+  .sgrow .rk { flex: none; width: 22px; text-align: right; font-size: 13px; font-weight: 600; color: var(--dim); }
+  .sgrow.toprow .chev { color: var(--accent); }
+  #songSort.deezer .mb, #singerSongsView.deezer #sgRefresh { display: none; }
+  .topalt { padding: 4px 8px 12px; font-size: 12px; color: var(--dim); line-height: 1.6; }
+  body.remote .topalt { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }   /* clear the bottom tabs */
+  .topalt button { padding: 3px 10px; font-size: 12px; border-radius: 99px; margin: 2px 2px 0 0; }
   .hitsrc { margin: 4px 0 0; padding: 8px 12px 12px; font-size: 11px; color: var(--dim); line-height: 1.5; }
   .hitsrc a { color: inherit; }
   .more { display: block; margin: 8px auto 4px; padding: 7px 18px; font-size: 13px; }
@@ -541,7 +547,7 @@
           <div><b id="sgName"></b><small id="sgSub"></small></div>
           <button id="sgRefresh" type="button" title="Get this singer's songs from MusicBrainz again">↻</button></div>
         <div class="search"><input id="songFilter" type="search" placeholder="Filter songs" autocomplete="off"></div>
-        <div class="chips" id="songSort"><button data-s="popular" class="on">Popular</button><button data-s="az">A–Z</button><button data-s="year">Newest</button></div>
+        <div class="chips" id="songSort"><button data-s="top" class="on" title="Most played on Deezer">Top hits</button><button data-s="popular" class="mb">Popular</button><button data-s="az" class="mb">A–Z</button><button data-s="year" class="mb">Newest</button></div>
         <div class="list" id="songList"></div>
       </div>
     </div>
@@ -1632,7 +1638,7 @@ $("rmStart").onclick = () => setPlayer({ started: true });
 const fmtCount = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
 const REGION_NAMES = { HK: "Hong Kong", TW: "Taiwan", CN: "Mainland China", MO: "Macau", SG: "Singapore", MY: "Malaysia" };
 let sg = { q: "", region: "", items: [], total: 0, loaded: false, seq: 0, statusTimer: null, note: "", online: null };
-let sgSongs = { singer: null, songs: [], sort: "popular" };
+let sgSongs = { singer: null, songs: [], top: null, sort: "top" };
 const sgDisplay = (x) => x.zh && x.en && x.zh !== x.en ? [x.zh, x.en] : [x.zh || x.name, x.zh ? "" : (x.en && x.en !== x.name ? x.en : "")];
 
 async function showSingers() {
@@ -1825,18 +1831,26 @@ function onlineBlock() {
 
 function renderSingers() {
   const note = sg.note ? `<div class="lyrsrc" style="padding:8px;text-align:left">${esc(sg.note)}</div>` : "";
+  const top = topRow();
   if (!sg.items.length && currentList() && !sg.q) {
     $("sgList").innerHTML = `<div class="empty">No singers in this list yet.<br>Tap <b>+ Add singer</b>.</div>`;
     return;
   }
   if (!sg.items.length) {
     $("sgList").innerHTML = sg.q || sg.region
-      ? note + `<div class="empty">No singers found in the list.</div>` + onlineBlock()
+      ? top + note + `<div class="empty">No singers found in the list.</div>` + onlineBlock()
       : `<div class="empty">No singers yet.<br>Tap <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
     return;
   }
-  $("sgList").innerHTML = note + sg.items.map((x, i) => sgRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<button class="more" id="sgMore" type="button">Show more (${sg.total - sg.items.length})</button>` : "")
+  $("sgList").innerHTML = top + note + sg.items.map((x, i) => sgRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<button class="more" id="sgMore" type="button">Show more (${sg.total - sg.items.length})</button>` : "")
     + onlineBlock();
+}
+
+// While searching: any singer's top songs from Deezer, also singers that are
+// not in the Chinese list (e.g. Western singers).
+function topRow() {
+  if (!sg.q) return "";
+  return `<div class="sgrow toprow" data-top="1"><div><b>★ Top songs of “${esc(sg.q)}”</b><small>Most played songs, any singer (from Deezer)</small></div><span class="chev">›</span></div>`;
 }
 
 async function searchOnline() {
@@ -1933,37 +1947,90 @@ $("sgList").addEventListener("click", (e) => {
     return;
   }
   const row = e.target.closest(".sgrow"); if (!row) return;
+  if (row.dataset.top) { openSinger({ name: sg.q, deezerOnly: true }); return; }
   if (row.dataset.oi != null) { addOnlineSinger(sg.online[+row.dataset.oi]); return; }
   openSinger(sg.items[+row.dataset.si]);
 });
 
 async function openSinger(x, refresh = false) {
   if (!x) return;
-  sgSongs = { singer: x, songs: [], sort: sgSongs.sort || "popular" };
+  sgSongs = { singer: x, songs: [], top: null, sort: x.deezerOnly ? "top" : sgSongs.sort || "top" };
   $("singerListView").classList.add("hidden");
   $("singerSongsView").classList.remove("hidden");
+  $("singerSongsView").classList.toggle("deezer", !!x.deezerOnly);
+  $("songSort").classList.toggle("deezer", !!x.deezerOnly);
+  document.querySelectorAll("#songSort button").forEach((b) => b.classList.toggle("on", b.dataset.s === sgSongs.sort));
   const [main, sub] = sgDisplay(x);
   $("sgName").textContent = main;
   $("sgSub").textContent = [sub, REGION_NAMES[x.region]].filter(Boolean).join(" · ");
   $("songFilter").value = "";
-  $("songList").innerHTML = `<div class="empty">${refresh || x.songs == null ? "Getting songs from MusicBrainz… (big singers can take up to half a minute)" : "Loading…"}</div>`;
   window.scrollTo(0, 0);
+  if (sgSongs.sort === "top") loadTop();
+  if (x.deezerOnly) return;
+  sgSongs.mbLoading = refresh || x.songs == null ? "Getting songs from MusicBrainz… (big singers can take up to half a minute)" : "Loading…";
+  if (sgSongs.sort !== "top") renderSongs();
   try {
     const r = await fetch(`/api/singers/${x.mbid}/songs${refresh ? "?refresh=1" : ""}`);
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || "Could not get the songs");
     if (sgSongs.singer !== x) return;
+    sgSongs.mbLoading = null;
     sgSongs.songs = d.songs;
     sgSongs.local = !!d.local;
     x.songs = d.songs.length;
-    renderSongs();
+    if (sgSongs.sort !== "top") renderSongs();
   } catch (err) {
-    $("songList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(err.message)}</div>`;
+    if (sgSongs.singer !== x) return;
+    sgSongs.mbLoading = null; sgSongs.error = err.message;
+    if (sgSongs.sort !== "top") renderSongs();
   }
+}
+
+// Top hits: the singer's most played songs on Deezer (free, no key), loaded
+// when the chip is shown. id: another Deezer singer picked under the list.
+async function loadTop(id) {
+  const x = sgSongs.singer; if (!x) return;
+  sgSongs.top = "loading"; renderSongs();
+  const p = new URLSearchParams({ q: x.zh || x.name || "", alt: x.en || x.name || "" });
+  if (id) p.set("id", id);
+  try {
+    const r = await fetch(`/api/top-songs?${p}`);
+    const d = await r.json();
+    if (sgSongs.singer !== x) return;
+    sgSongs.top = r.ok ? d : { error: d.detail || "Could not get the top songs" };
+    if (r.ok && x.deezerOnly && d.artist) {
+      $("sgName").textContent = d.artist.name;
+      $("sgSub").textContent = d.artist.fans ? `${fmtCount(d.artist.fans)} fans on Deezer` : "";
+    }
+  } catch { if (sgSongs.singer === x) sgSongs.top = { error: "Could not reach the server" }; }
+  renderSongs();
+}
+
+function renderTop(f) {
+  const t = sgSongs.top, x = sgSongs.singer;
+  if (!t || t === "loading") { $("songList").innerHTML = `<div class="empty">Getting the top songs…</div>`; return; }
+  if (t.error) { $("songList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(t.error)}</div>`; return; }
+  const others = (t.others || []).map((a) => `<button type="button" data-aid="${a.id}">${esc(a.name)}${a.fans ? ` · ${fmtCount(a.fans)}` : ""}</button>`).join("");
+  const foot = `<div class="topalt">${t.source === "lastfm" ? "Ranking from Last.fm plays." : `Ranking from Deezer plays${t.artist ? ` for “${esc(t.artist.name)}”` : ""}.`}
+    ${others ? `<br>Not the right singer? ${others}` : ""}</div>`;
+  if (!t.songs.length) {
+    const nm = x.zh || x.name;
+    $("songList").innerHTML = `<div class="empty">No top songs found for “${esc(nm)}”.<br>Some singers are listed only by their English name (e.g. G.E.M. for 鄧紫棋): try that too.</div>
+      <button class="more" type="button" id="songYt">Search YouTube for “${esc(nm)}”</button>` + foot;
+    return;
+  }
+  const list = t.songs.map((s, i) => [s, i + 1]).filter(([s]) => !f || s.title.toLowerCase().includes(f));
+  $("songList").innerHTML = (list.map(([s, n]) => `<div class="sgrow" data-title="${esc(s.title)}"><span class="rk">${n}</span>
+      <div><b>${esc(s.title)}${s.local && s.local.length ? ` <span class="tag ok" title="Already in your library">in library</span>` : ""}</b><small>${[
+        s.listens ? `${fmtCount(s.listens)} plays` : "", s.album && s.album !== s.title ? s.album : "", fmtDur(s.length)].filter(Boolean).map(esc).join(" · ")}</small></div>
+      <span class="chev">⌕</span></div>`).join("") || `<div class="empty">No songs match.</div>`) + foot;
 }
 
 function renderSongs() {
   const f = $("songFilter").value.trim().toLowerCase();
+  if (sgSongs.sort === "top") { renderTop(f); return; }
+  if (sgSongs.mbLoading) { $("songList").innerHTML = `<div class="empty">${sgSongs.mbLoading}</div>`; return; }
+  if (sgSongs.error) { $("songList").innerHTML = `<div class="empty" style="color:var(--err)">${esc(sgSongs.error)}</div>`; return; }
   let list = sgSongs.songs.filter((s) => !f || s.title.toLowerCase().includes(f));
   if (sgSongs.sort === "az") list = [...list].sort((a, b) => a.title.localeCompare(b.title, "zh-Hant"));
   if (sgSongs.sort === "year") list = [...list].sort((a, b) => (b.year || "").localeCompare(a.year || ""));
@@ -1984,7 +2051,7 @@ $("songSort").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-s]"); if (!b) return;
   sgSongs.sort = b.dataset.s;
   document.querySelectorAll("#songSort button").forEach((x) => x.classList.toggle("on", x === b));
-  renderSongs();
+  if (sgSongs.sort === "top" && !sgSongs.top) loadTop(); else renderSongs();
 });
 $("sgBack").onclick = () => {
   $("singerSongsView").classList.add("hidden");
@@ -1995,6 +2062,8 @@ $("sgRefresh").onclick = () => openSinger(sgSongs.singer, true);
 // Tap a song: search YouTube for "song singer" on the Playlist tab. The same
 // words fill the lyrics name in the Add popup (song name, then singer).
 $("songList").addEventListener("click", (e) => {
+  const ab = e.target.closest("button[data-aid]");
+  if (ab) { loadTop(ab.dataset.aid); return; }
   if (e.target.id === "songYt" && sgSongs.singer) {
     const q = sgSongs.singer.zh || sgSongs.singer.name;
     showPlaylistTab(); $("url").value = q; updateSubmitLabel(); searchSongs(q);
@@ -2002,8 +2071,10 @@ $("songList").addEventListener("click", (e) => {
   }
   const row = e.target.closest(".sgrow[data-title]"); if (!row || !sgSongs.singer) return;
   const x = sgSongs.singer;
-  const q = `${row.dataset.title} ${x.zh || x.name}`.trim();
-  const song = sgSongs.songs.find((s) => s.title === row.dataset.title);
+  const top = sgSongs.sort === "top" && sgSongs.top && sgSongs.top.songs;
+  const who = x.deezerOnly && sgSongs.top && sgSongs.top.artist ? sgSongs.top.artist.name : x.zh || x.name;
+  const q = `${row.dataset.title} ${who}`.trim();
+  const song = (top || sgSongs.songs).find((s) => s.title === row.dataset.title);
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
   searchSongs(q, (song && song.local) || []);

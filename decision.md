@@ -267,3 +267,18 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
   a few private ranges (works offline on a home router), skipping 127.x and
   169.254.x; same code on macOS and Windows, no new dependency.
   `KARAOKE_PUBLIC_URL` still overrides it (VPNs).
+
+## 2026-12-18 · Top songs by singer (Deezer)
+
+- Source: Deezer's free API (`/search/artist`, `/artist/{id}/top`), no key or
+  sign-up, good Cantopop / Mandopop and Western coverage. Spotify needs a
+  developer app (restricted for new apps); MusicBrainz has no popularity;
+  ListenBrainz play counts are thin for Chinese songs. Last.fm
+  `artist.getTopTracks` is an optional fallback when `KARAOKE_LASTFM_KEY` is set.
+- Deezer often lists one singer several times (陳奕迅, 陈奕迅, Eason Chan): an
+  exact name match with the most fans wins, the rest show as "Not the right
+  singer?" buttons. Some singers have only an English name there (G.E.M.).
+- "Top hits" is the first, default chip in a singer's songs; the singer
+  search also offers "★ Top songs of …" for any singer, Chinese list or not.
+  Bracketed extras ("(Live)", "(from …)") are dropped from titles so the
+  YouTube search stays clean. Answers are cached in memory for 12 hours.

@@ -80,3 +80,7 @@ VOICE_METHOD = os.environ.get("KARAOKE_VOICE_METHOD", "auto")
 # KARAOKE_MOCK=1 replaces download + models with fake but realistic stages,
 # so the queue and player can be tried without YouTube access or model weights.
 MOCK = os.environ.get("KARAOKE_MOCK", "0") == "1"
+
+# Optional free Last.fm API key (https://www.last.fm/api/account/create). Only
+# used for a singer's top songs when Deezer (no key needed) finds nothing.
+LASTFM_KEY = os.environ.get("KARAOKE_LASTFM_KEY", "").strip()
