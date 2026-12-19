@@ -681,8 +681,6 @@
       <span><b>Skip lyrics</b><small>Faster: vocal removal only, no lyrics on the TV</small></span></label>
     <label class="check opt"><input type="checkbox" id="duet">
       <span><b>Male + female duet</b><small>Tag each lyric line M or F</small></span></label>
-    <label class="check opt hidden" id="redoWrap"><input type="checkbox" id="redoLyrics">
-      <span><b>Redo lyrics</b><small>Already in the library: run the AI lyrics again with the options below</small></span></label>
     <label class="lyrq" id="lyrQueryWrap"><span>Lyrics: song name to find them online</span>
       <input id="lyrQuery" type="search" placeholder="e.g. 富士山下 陳奕迅" autocomplete="off" maxlength="100">
       <small>Song name, then singer. Lyrics found online are always used first.</small></label>
@@ -906,43 +904,32 @@ const syncLyrQuery = () => {
   const skip = $("skipLyrics").checked;
   $("lyrQueryWrap").classList.toggle("hidden", skip);
   // Lyrics found online come first: the AI language only shows when no song
-  // name is given (it is still used, hidden, for the timing). For a library
-  // song it only matters when its lyrics are redone.
+  // name is given (it is still used, hidden, for the timing).
   const named = !!$("lyrQuery").value.trim();
-  $("langWrap").classList.toggle("hidden", skip || named || (pendingExisting && !$("redoLyrics").checked));
-  $("redoWrap").classList.toggle("hidden", !pendingExisting || skip);
+  $("langWrap").classList.toggle("hidden", skip || named);
 };
-$("redoLyrics").addEventListener("change", syncLyrQuery);
 $("lyrQuery").addEventListener("input", syncLyrQuery);
 $("lang").addEventListener("change", () => pref.set("lang", $("lang").value));
 $("skipLyrics").addEventListener("change", syncLyrQuery);
 
-async function addSong(url) {
+// opts: {plain: true} adds a library song as it is: no options, nothing redone.
+async function addSong(url, opts = {}) {
   const msg = $("msg");
   if (isRemote && !myName) { openNameSheet(); return false; }
   msg.className = "msg"; msg.textContent = "Adding…";
   try {
     const r = await fetch("/api/queue", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, singer: isRemote ? myName : $("singer").value, language: $("lang").value || null,
-                             skip_lyrics: $("skipLyrics").checked, duet: $("duet").checked,
-                             lyrics_query: $("skipLyrics").checked ? null : $("lyrQuery").value.trim() || null,
-                             redo_lyrics: pendingExisting && $("redoLyrics").checked }),
+      body: JSON.stringify(opts.plain ? { url, singer: isRemote ? myName : $("singer").value, as_is: true }
+        : { url, singer: isRemote ? myName : $("singer").value, language: $("lang").value || null,
+            skip_lyrics: $("skipLyrics").checked, duet: $("duet").checked,
+            lyrics_query: $("skipLyrics").checked ? null : $("lyrQuery").value.trim() || null }),
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail || "failed");
     const j = data.job;
     $("skipLyrics").checked = false;
     $("duet").checked = false;
-    if (data.redo) {
-      const okRedo = data.redo === "started";
-      msg.className = okRedo ? "msg" : "msg err";
-      msg.textContent = okRedo ? `Added. Redoing the lyrics of ${j.title || "the song"} in the background.`
-        : `Added, but the lyrics can't be redone: ${data.redo}`;
-      toast(msg.textContent, !okRedo);
-      poll(); if (currentTab === "history") loadHistory();
-      return true;
-    }
     msg.textContent = j.ready ? `Added: ${j.title || "song"} is ready to sing.`
       : !j.skip_lyrics && j.status.includes("transcribe") ? "Added. Extracting lyrics in the background."
       : "Added. Processing in the background.";
@@ -963,18 +950,22 @@ function toast(text, isErr = false) {
 }
 
 // ---------------- "Add song" popup ----------------
-// Both "Add to playlist" and History's "+ Add" open it; the song is added only
-// when "Add" is pressed, with the options chosen there.
+// "Add to playlist", a search result's and History's "+ Add" open it; the song
+// is added only when "Add" is pressed, with the options chosen there.
+// existing: the song is already in the library. Then there is no popup: it is
+// added straight away as it is, and nothing is processed again (its lyrics can
+// still be redone from the lyrics editor).
 let pendingAdd = null;   // {url, onAdded}
-
-let pendingExisting = false;
-// existing: the song is already processed (in the library). Then the popup
-// offers "Redo lyrics", and the language only matters when that is ticked.
-function openAddModal(url, label, onAdded, lyricsQuery = "", existing = false) {
+const addingNow = new Set();   // library songs being added: a second tap is ignored
+async function openAddModal(url, label, onAdded, lyricsQuery = "", existing = false) {
+  if (existing) {
+    if (addingNow.has(url)) return;
+    addingNow.add(url);
+    try { const ok = await addSong(url, { plain: true }); if (onAdded) onAdded(ok); }
+    finally { addingNow.delete(url); }
+    return;
+  }
   pendingAdd = { url, onAdded };
-  pendingExisting = existing;
-  $("redoLyrics").checked = false;
-  $("redoWrap").classList.toggle("hidden", !existing);
   $("addWhat").textContent = label;
   $("skipLyrics").checked = false; $("duet").checked = false;
   $("lyrQuery").value = lyricsQuery; $("lyrQueryWrap").classList.remove("hidden");
@@ -2377,6 +2368,7 @@ async function quickAdd(btn) {
   btn.disabled = true; btn.textContent = "…";
   try {
     let vid = ((song && song.local) || []).find((l) => l.ready)?.video_id;
+    const inLibrary = !!vid;                 // added as it is, nothing processed again
     if (!vid) {
       const r = await fetch(`/api/search?q=${encodeURIComponent(q + MV_WORDS)}&limit=5`);
       const d = await r.json().catch(() => ({}));
@@ -2386,7 +2378,7 @@ async function quickAdd(btn) {
     }
     const r = await fetch("/api/queue", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: `https://www.youtube.com/watch?v=${vid}`, singer: isRemote ? myName : $("singer").value,
-                             language: $("lang").value || null, lyrics_query: q }) });
+                             ...(inLibrary ? { as_is: true } : { language: $("lang").value || null, lyrics_query: q }) }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || "Could not add the song");
     sgAdded.add(sgAddKey(title));
