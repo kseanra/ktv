@@ -371,17 +371,28 @@
   .herr { grid-column: 1 / -1; font-size: 12px; color: var(--err); }
   .lyrics.off, .countdown.off { display: none !important; }
   #lyrBtn.on { border-color: var(--accent); }
-  .nowcard { margin: 12px 16px 0; display: grid; gap: 14px; }
-  .nc-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+  .nowcard { margin: 12px 16px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
+             --b: clamp(40px, 13vw, 52px); --p: clamp(190px, min(66vw, 36vh), 250px); }   /* button and pad size: shrink on small phones */
+  .nc-head { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
   .nc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
   .nc-dot.live { background: var(--ok); } .nc-dot.wait { background: var(--warn); }
   .nc-text { flex: 1; min-width: 0; }
-  .nc-title { font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nc-title { font-size: 16px; font-weight: 600; line-height: 1.3; overflow: hidden; white-space: nowrap; }
+  /* A name too long for the bar slides sideways to show the rest, waits, and slides back. */
+  .nc-title .mq { display: inline-block; }
+  .nc-title.slide .mq { animation: ncSlide var(--dur, 8s) ease-in-out infinite; }
+  .nc-title.slide { -webkit-mask-image: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 14px), transparent);
+                    mask-image: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 14px), transparent); }
+  @keyframes ncSlide { 0%, 15% { transform: translateX(0); } 50%, 65% { transform: translateX(var(--shift)); } 100% { transform: translateX(0); } }
+  @media (prefers-reduced-motion: reduce) {
+    .nc-title { white-space: normal; overflow-wrap: anywhere; }
+    .nc-title.slide .mq { animation: none; }
+  }
   .nc-title .by { color: var(--dim); font-weight: 400; }
   .nc-status { font-size: 12px; color: var(--dim); }
   .nc-score, .nc-warn { font-size: 13px; text-align: center; margin: -6px 0 0; }
   /* Phone remote: icon-only buttons; each has an aria-label and title. */
-  .nowcard .ib { width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border-radius: 14px; position: relative; flex: none; }
+  .nowcard .ib { width: var(--b); height: var(--b); padding: 0; display: grid; place-items: center; border-radius: 14px; position: relative; flex: none; }
   .nowcard .ib.rd { border-radius: 50%; }
   .nowcard .ib.sm { width: 40px; height: 40px; }
   .nowcard .ib svg, .nowcard .pk svg { width: 24px; height: 24px; }
@@ -393,24 +404,25 @@
   .nowcard .ib.muted .x { display: inline; }
   .nowcard .i-on, .nowcard .is-on .i-off { display: none; }
   .nowcard .is-on .i-on { display: inline; }
-  .rm-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+  .rm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 clamp(0px, 2vw, 8px); }
   .rm-seg { display: flex; gap: 3px; padding: 3px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); }
   .rm-seg .ib { border-color: transparent; background: transparent; }
   .rm-seg .ib.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .rm-pad { position: relative; justify-self: center; width: 250px; height: 250px; border-radius: 50%;
-            background: var(--card); border: 1px solid var(--line); box-shadow: inset 0 0 0 10px var(--panel); }
-  .rm-pad .pk { position: absolute; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+  .rm-pad { position: relative; justify-self: center; width: var(--p); height: var(--p); border-radius: 50%;
+            background: var(--card); border: 1px solid var(--line); box-shadow: inset 0 0 0 calc(var(--p) * .04) var(--panel);
+            --k: calc(var(--p) * .256); --m: calc(var(--p) * .4); }
+  .rm-pad .pk { position: absolute; width: var(--k); height: var(--k); padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
   .rm-pad .pk svg { width: 26px; height: 26px; }
   .rm-pad .pk:active:not(:disabled) { background: var(--hover); }
-  .rm-pad .up { top: 10px; left: 92px; } .rm-pad .dn { bottom: 10px; left: 92px; }
-  .rm-pad .lf { left: 10px; top: 92px; } .rm-pad .rt { right: 10px; top: 92px; }
+  .rm-pad .up, .rm-pad .dn { left: calc((var(--p) - var(--k)) / 2 - 1px); } .rm-pad .up { top: 4%; } .rm-pad .dn { bottom: 4%; }
+  .rm-pad .lf, .rm-pad .rt { top: calc((var(--p) - var(--k)) / 2 - 1px); } .rm-pad .lf { left: 4%; } .rm-pad .rt { right: 4%; }
   .rm-pad .lf.on { color: var(--accent); }
   .rm-pad .rt.armed { color: var(--err); box-shadow: inset 0 0 0 2px var(--err); }
-  .rm-pad .mid { left: 74px; top: 74px; width: 100px; height: 100px; background: var(--accent); color: #fff; box-shadow: 0 6px 24px rgba(255, 79, 139, .35); }
-  .rm-pad .mid svg { width: 40px; height: 40px; }
+  .rm-pad .mid { left: calc((var(--p) - var(--m)) / 2 - 1px); top: calc((var(--p) - var(--m)) / 2 - 1px); width: var(--m); height: var(--m); background: var(--accent); color: #fff; box-shadow: 0 6px 24px rgba(255, 79, 139, .35); }
+  .rm-pad .mid svg { width: 38%; height: 38%; }
   .rm-pad .mid.is-on { background: var(--sung); color: #1a1400; box-shadow: 0 6px 24px rgba(255, 207, 63, .3); }
   .rm-vol { text-align: center; font-size: 13px; color: var(--dim); margin-top: -6px; font-variant-numeric: tabular-nums; }
-  .rm-row { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .rm-row { display: flex; justify-content: center; gap: clamp(6px, 3vw, 14px); flex-wrap: wrap; }
   .nowcard .bdg { position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; line-height: 14px;
                   background: var(--panel); border: 1px solid var(--line2); color: var(--text); border-radius: 99px; padding: 0 5px; white-space: nowrap; }
   .lvl .b2, .lvl .b3 { opacity: .3; }
@@ -1682,6 +1694,27 @@ function applyMode() {
 $("modeOrig").onclick = () => setPlayer({ mode: "orig" });
 $("modeInst").onclick = () => setPlayer({ mode: "inst" });
 
+// Song name in the phone's now-playing bar: set only when it changes (so the
+// slide doesn't restart on every update), then slide it if it doesn't fit.
+function setTitle(html) {
+  const el = $("rmTitle");
+  if (el.dataset.html === html) return;
+  el.dataset.html = html;
+  el.innerHTML = `<span class="mq">${html}</span>`;
+  fitTitle();
+}
+function fitTitle() {
+  const el = $("rmTitle"), mq = el.firstElementChild;
+  if (!mq) return;
+  el.classList.remove("slide");
+  const over = mq.scrollWidth - el.clientWidth;
+  if (over <= 2) return;
+  el.style.setProperty("--shift", `-${over + 4}px`);
+  el.style.setProperty("--dur", `${Math.max(6, 4 + over / 25).toFixed(1)}s`);   // about 50 px a second each way
+  el.classList.add("slide");
+}
+if (isRemote) window.addEventListener("resize", fitTitle);
+
 // Now-playing card on phones (/?remote): the same controls, driving the TV.
 let nowItem = null;
 function renderNowCard() {
@@ -1702,12 +1735,12 @@ function renderNowCard() {
   $("rmDot").className = "nc-dot" + (!nowItem ? "" : nowItem.ready && serverStarted && !paused ? " live" : " wait");
   renderScoreInfo();
   if (!nowItem) {
-    $("rmTitle").textContent = "Nothing playing";
+    setTitle("Nothing playing");
     $("rmStatus").textContent = serverStarted ? "Add a song from Add songs." : "The TV player isn't started yet.";
     $("rmLyrics").disabled = true; $("rmLyrics").classList.remove("on"); setLabel($("rmLyrics"), "Lyrics on the TV");
     return;
   }
-  $("rmTitle").innerHTML = esc(nowItem.title || nowItem.video_id) + (nowItem.singer ? ` <span class="by">— ${esc(nowItem.singer)}</span>` : "");
+  setTitle(esc(nowItem.title || nowItem.video_id) + (nowItem.singer ? ` <span class="by">— ${esc(nowItem.singer)}</span>` : ""));
   $("rmStatus").textContent = !nowItem.ready ? stageInfo(nowItem).text
     : !serverStarted ? "Ready. Tap Start to play it on the TV."
     : paused ? "Paused on the TV" : "Now playing on the TV";
