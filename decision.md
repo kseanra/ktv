@@ -320,4 +320,5 @@ Later the same day (Ken): the first chip is All / Male / Female / Band
 labels are English only, and the A–Z list leaves out singers nobody listens
 to on ListenBrainz or whose fetched song list is empty (a search still finds
 them, and a user's own list shows everyone in it). More singers load as the
-list scrolls, with no "Show more" button.
+list scrolls, with no "Show more" button. Within each letter, singers are
+shown most-listened first (song counts are only known for singers opened before).

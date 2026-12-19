@@ -336,7 +336,11 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
                 args.append(letter[:1].upper())
         w = ("WHERE " + " AND ".join(where)) if where else ""
         total = con.execute(f"SELECT COUNT(*) {base} {w}", args).fetchone()[0]
-        order = (f"{match}k.skey, s.name" if sort == "name" else
+        # A-Z: one letter is shown most-listened first (the song count is only
+        # known for singers opened before); the whole list is by name.
+        order = (f"{match}COALESCE(p.listeners, -1) DESC, COALESCE(p.listens, -1) DESC, k.skey"
+                 if sort == "name" and letter else
+                 f"{match}k.skey, s.name" if sort == "name" else
                  f"{match}COALESCE(p.listeners, -1) DESC, COALESCE(p.listens, -1) DESC, s.fame DESC, s.sort_name")
         rows = con.execute(
             f"""SELECT s.*, k.letter, f.at AS fetched_at, p.listeners, p.listens,
