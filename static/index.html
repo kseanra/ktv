@@ -99,10 +99,9 @@
   .nbadge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: #fff;
     font-size: 10px; font-weight: 700; border-radius: 99px; padding: 1px 5px; min-width: 16px; }
   body.remote[data-view="dashboard"] .dash-only { display: flex; }
-  /* Remote: TV controls. Add songs: now singing, search, Singers / History. Playlist: the queue only. */
+  /* Remote: TV controls. Add songs: search, Singers / History. Playlist: the queue only. */
   body.remote .stats, body.remote #singer,
   body.remote:not([data-view="dashboard"]) #nowCard,
-  body.remote:not([data-view="add"]) #addNow,
   body.remote:not([data-view="add"]) #addForm,
   body.remote:not([data-view="add"]) #searchResults,
   body.remote:not([data-view="add"]) #addSeg,
@@ -125,9 +124,6 @@
   body.remote .seg { display: flex; margin: 8px 16px 0; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
   .seg button { flex: 1; border: 0; border-radius: 9px; background: transparent; color: var(--dim); padding: 9px; }
   .seg button.on { background: var(--chip); color: var(--text); font-weight: 600; }
-  .addnow { margin: 12px 16px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--accent); background: var(--sel); display: grid; gap: 1px; }
-  .addnow span { font-size: 12px; color: var(--dim); }
-  .addnow b { font-size: 16px; overflow-wrap: anywhere; }
   .you { font-size: 11px; font-weight: 700; color: #1a1400; background: #ffcf3f; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
   .hdrbtns { display: flex; gap: 6px; flex: none; }
   body.remote .side header { padding: 12px 14px; }
@@ -535,7 +531,6 @@
       <div><b>Invite friends</b><span>Show a QR code they can scan to join</span></div>
       <button id="inviteBtn" class="primary">Show QR</button>
     </div>
-    <div class="addnow hidden" id="addNow"><span id="addNowWho">Now singing</span><b id="addNowTitle"></b></div>
     <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
       <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="hits">Hits</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
     </div>
@@ -1252,11 +1247,6 @@ function render(state) {
   }).join("");
 
   nowItem = state.playlist[0] || null;
-  $("addNow").classList.toggle("hidden", !nowItem);
-  if (nowItem) {
-    $("addNowWho").textContent = "Now singing" + (nowItem.singer ? ` · ${nowItem.singer}` : "");
-    $("addNowTitle").textContent = nowItem.title || nowItem.video_id;
-  }
   applyPlayerState(state.player);
   if (state.voice_labels) voiceLabels = state.voice_labels;
   renderNowCard();
