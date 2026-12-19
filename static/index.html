@@ -287,7 +287,7 @@
   .sgtop .chips::-webkit-scrollbar { display: none; }
   .sgtop .chips button { flex: none; }
   .sglistname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; }
-  .sgmenubtn { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; font-size: 13px; position: relative; }
+  .sgmenubtn { flex: none; display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border-radius: 99px; position: relative; }
   .sgmenubtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
   .sgmenubtn.dot::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .sgmenu { margin: 8px 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); display: grid; gap: 8px; }
@@ -566,8 +566,8 @@
             <button data-r="" class="on">All</button><button data-r="HK">香港 HK</button><button data-r="TW">台灣 TW</button><button data-r="CN">中國 CN</button><button data-r="MO">澳門 MO</button><button data-r="SG">新加坡 SG</button><button data-r="MY">馬來西亞 MY</button>
           </div>
           <span class="sglistname hidden" id="sgListName"></span>
-          <button id="sgMenuBtn" class="sgmenubtn" type="button" aria-expanded="false" aria-controls="sgMenu" title="Search singers, singer lists, update">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m19.5 19.5-4.5-4.5"/></svg><span>Options</span></button>
+          <button id="sgMenuBtn" class="sgmenubtn" type="button" aria-expanded="false" aria-controls="sgMenu" aria-label="Options: search singers, singer lists, update" title="Search singers, singer lists, update">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
         </div>
         <div class="sgmenu hidden" id="sgMenu">
           <form class="sgform" id="sgForm" autocomplete="off">
@@ -1954,7 +1954,7 @@ function renderSingers() {
   if (!sg.q && !sg.total) {
     $("sgList").innerHTML = sg.region
       ? `<div class="empty">No singers from ${esc(REGION_NAMES[sg.region] || sg.region)} in the list.</div>`
-      : `<div class="empty">No singers yet.<br>Open <b>Options</b> and tap <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
+      : `<div class="empty">No singers yet.<br>Tap the options button (top right) and then <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
     return;
   }
   if (!sg.q) { renderAZ(); return; }
