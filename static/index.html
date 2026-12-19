@@ -370,35 +370,61 @@
   button.armed { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
   .herr { grid-column: 1 / -1; font-size: 12px; color: var(--err); }
   .lyrics.off, .countdown.off { display: none !important; }
-  #lyrBtn.on, #rmLyrics.on { border-color: var(--accent); }
-  .nowcard { margin: 12px 16px 0; padding: 14px; border-radius: 12px; border: 1px solid var(--accent);
-             background: linear-gradient(160deg, var(--nowbg), var(--card) 60%); display: grid; gap: 8px; }
-  .nc-label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
-  .nc-title { font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  #lyrBtn.on { border-color: var(--accent); }
+  .nowcard { margin: 12px 16px 0; display: grid; gap: 14px; }
+  .nc-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+  .nc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+  .nc-dot.live { background: var(--ok); } .nc-dot.wait { background: var(--warn); }
+  .nc-text { flex: 1; min-width: 0; }
+  .nc-title { font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nc-title .by { color: var(--dim); font-weight: 400; }
   .nc-status { font-size: 12px; color: var(--dim); }
-  /* Buttons size to their label and wrap to a new line when there's no room. */
-  .nc-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-  .nc-controls > * { flex: 0 0 auto; max-width: 100%; }
-  .nc-controls button { padding: 10px 14px; white-space: nowrap; }
-  .nc-controls .toggle { display: inline-flex; }
+  .nc-score, .nc-warn { font-size: 13px; text-align: center; margin: -6px 0 0; }
+  /* Phone remote: icon-only buttons; each has an aria-label and title. */
+  .nowcard .ib { width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border-radius: 14px; position: relative; flex: none; }
+  .nowcard .ib.rd { border-radius: 50%; }
+  .nowcard .ib.sm { width: 40px; height: 40px; }
+  .nowcard .ib svg, .nowcard .pk svg { width: 24px; height: 24px; }
+  .nowcard .ib.sm svg { width: 20px; height: 20px; }
+  .nowcard .ib.on { border-color: var(--accent); color: var(--accent); background: var(--nowbg); }
+  .nowcard .ib.okon { border-color: var(--ok); color: var(--ok); background: var(--okbg); }
+  .nowcard .ib.muted { border-color: var(--accent); color: var(--accent); background: var(--mutedbg); }
+  .nowcard .ib .x, .nowcard .ib.muted .w1, .nowcard .ib.muted .w2, .nowcard .ib.quiet .w2 { display: none; }
+  .nowcard .ib.muted .x { display: inline; }
+  .nowcard .i-on, .nowcard .is-on .i-off { display: none; }
+  .nowcard .is-on .i-on { display: inline; }
+  .rm-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
+  .rm-seg { display: flex; gap: 3px; padding: 3px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); }
+  .rm-seg .ib { border-color: transparent; background: transparent; }
+  .rm-seg .ib.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .rm-pad { position: relative; justify-self: center; width: 250px; height: 250px; border-radius: 50%;
+            background: var(--card); border: 1px solid var(--line); box-shadow: inset 0 0 0 10px var(--panel); }
+  .rm-pad .pk { position: absolute; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+  .rm-pad .pk svg { width: 26px; height: 26px; }
+  .rm-pad .pk:active:not(:disabled) { background: var(--hover); }
+  .rm-pad .up { top: 10px; left: 92px; } .rm-pad .dn { bottom: 10px; left: 92px; }
+  .rm-pad .lf { left: 10px; top: 92px; } .rm-pad .rt { right: 10px; top: 92px; }
+  .rm-pad .lf.on { color: var(--accent); }
+  .rm-pad .rt.armed { color: var(--err); box-shadow: inset 0 0 0 2px var(--err); }
+  .rm-pad .mid { left: 74px; top: 74px; width: 100px; height: 100px; background: var(--accent); color: #fff; box-shadow: 0 6px 24px rgba(255, 79, 139, .35); }
+  .rm-pad .mid svg { width: 40px; height: 40px; }
+  .rm-pad .mid.is-on { background: var(--sung); color: #1a1400; box-shadow: 0 6px 24px rgba(255, 207, 63, .3); }
+  .rm-vol { text-align: center; font-size: 13px; color: var(--dim); margin-top: -6px; font-variant-numeric: tabular-nums; }
+  .rm-row { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .nowcard .bdg { position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; line-height: 14px;
+                  background: var(--panel); border: 1px solid var(--line2); color: var(--text); border-radius: 99px; padding: 0 5px; white-space: nowrap; }
+  .lvl .b2, .lvl .b3 { opacity: .3; }
+  .lvl[data-lvl="normal"] .b2, .lvl[data-lvl="hard"] .b2, .lvl[data-lvl="hard"] .b3 { opacity: 1; }
   .sizegrp { display: inline-flex; align-items: center; gap: 6px; }
   .sizegrp .pct { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
-  /* music volume (TV control bar and phone Dashboard) */
+  /* music volume (TV control bar) */
   .volgrp { display: inline-flex; align-items: center; gap: 6px; }
   .volgrp input[type=range] { width: 110px; accent-color: var(--accent); }
   .volgrp .pct { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
   .volgrp button.muted { background: var(--mutedbg); border-color: var(--accent); }
-  .nc-controls .volrow { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
-  .nc-controls .volrow { gap: 6px; }
-  .nc-controls .volrow input[type=range] { flex: 1 1 40px; min-width: 40px; width: 40px; height: 28px; margin: 0; }
-  .nc-controls .volrow button { padding: 10px 12px; }
-  .nc-controls .volrow .pct { min-width: 3em; }
-  #rmPause.on { background: var(--sung); border-color: var(--sung); color: #1a1400; font-weight: 600; }
   .soundBanner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 10px 18px;
                  border-radius: 10px; background: rgba(255, 207, 63, .95); color: #1a1400; font-weight: 700;
                  font-size: clamp(14px, 1.6vw, 20px); text-align: center; max-width: 90%; }
-  #rmStart { padding: 14px; font-size: 17px; }
-  .nc-warn { font-size: 13px; color: var(--warn); }
   /* ---------- singing score ---------- */
   .scoregrp { display: inline-flex; gap: 6px; }
   button.on.score { background: var(--okbg); border-color: var(--ok); }
@@ -430,14 +456,12 @@
   .sr-card .sr-best { color: var(--ok); font-size: clamp(13px, 1.4vw, 20px); }
   #scoreCard { display: flex; }
   body.remote:not([data-view="dashboard"]) #scoreCard { display: none !important; }
-  .nc-score { font-size: 13px; color: var(--ok); }
-  .nc-score.warn { color: var(--warn); }
+  .nc-score { color: var(--ok); } .nc-warn, .nc-score.warn { color: var(--warn); }
   .pausedBadge { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 28px;
                  border-radius: 14px; background: rgba(0,0,0,.65); color: #fff; font-size: clamp(20px, 3vw, 44px);
                  font-weight: 800; letter-spacing: .08em; pointer-events: none; }
   .tvlink { display: none; text-align: center; font-size: 12px; color: var(--dim); padding: 14px; }
   body.remote .tvlink { display: block; }
-  #rmFs.on { border-color: var(--accent); }
   /* "Stage only": the video fills the whole browser window (used for fullscreen). */
   body.stage-only .side, body.stage-only .controls { display: none; }
   body.stage-only .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; height: 100vh; }
@@ -515,35 +539,38 @@
     <header><h1><svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect x="16" y="14" width="13" height="70" rx="6.5" fill="currentColor"/><path d="M30 56L56 32M38 52L70 84" stroke="currentColor" stroke-width="13" stroke-linecap="round"/><circle cx="64" cy="26" r="18" fill="var(--accent)"/><path d="M54 20h20M52 28h22" stroke="var(--panel)" stroke-width="3" stroke-linecap="round" transform="rotate(-42 64 26)"/></svg><span class="brand">Karao<span>ken</span></span> <span class="badge hidden" id="mockBadge">MOCK MODE</span></h1>
       <div class="hdrbtns"><button id="nameChip" class="hidden" type="button" title="Change your name"></button><button id="themeBtn" type="button" title="Switch between light and dark mode">Light mode</button></div></header>
     <div class="nowcard hidden" id="nowCard">
-      <div class="nc-label">On the TV</div>
-      <button id="rmStart" class="primary hidden">▶ Start TV player</button>
-      <div class="nc-warn hidden" id="rmWarn">🔇 The TV's sound is blocked by its browser: click or press a key on the TV once.</div>
-      <div class="nc-title" id="rmTitle"></div>
-      <div class="nc-status" id="rmStatus"></div>
+      <div class="nc-head">
+        <span class="nc-dot" id="rmDot"></span>
+        <div class="nc-text"><div class="nc-title" id="rmTitle"></div><div class="nc-status" id="rmStatus"></div></div>
+        <button type="button" id="rmFs" class="ib rd sm" aria-label="TV fullscreen" title="TV fullscreen"><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+      </div>
       <div class="nc-score hidden" id="rmScoreInfo"></div>
-      <div class="nc-controls">
-        <button id="rmPause">❚❚ Pause</button>
-        <button id="rmSkip">Skip ›</button>
-        <div class="toggle"><button id="rmOrig">Original</button><button id="rmInst" class="on">Backing track</button></div>
-        <button id="rmLyrics">Lyrics: on</button>
-        <span class="sizegrp" title="Lyrics size on the TV"><button id="rmLyrSmaller">A−</button><span class="pct" id="rmLyrSize">120%</span><button id="rmLyrBigger">A+</button></span>
-        <div class="volgrp volrow" title="Music volume on the TV">
-          <button id="rmVolMute" title="Mute / unmute the music">🔊</button><button id="rmVolDown" title="Quieter">−</button>
-          <input type="range" id="rmVol" min="0" max="100" step="5" value="100" aria-label="Music volume on the TV">
-          <button id="rmVolUp" title="Louder">+</button><span class="pct" id="rmVolPct">100%</span>
-        </div>
-        <span class="scoregrp"><button id="rmScore" class="score" title="Singing score on / off (the TV listens with its PC's microphone)">🎤 Score: off</button><button id="rmScoreLvl" title="Score difficulty">Normal</button></span>
-        <button id="rmFs">TV fullscreen</button>
-        <button id="rmEditLyr" title="Find, paste or fix the lyrics of this song">Fix lyrics</button>
+      <div class="nc-warn hidden" id="rmWarn">The TV's sound is blocked by its browser: click or press a key on the TV once.</div>
+      <div class="rm-top">
+        <button type="button" id="rmVolMute" class="ib rd" aria-label="Mute the music" title="Mute the music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w1" d="M16.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M19.5 6a8 8 0 0 1 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+        <div class="rm-seg" role="group" aria-label="Vocals"><button type="button" id="rmOrig" class="ib rd" aria-label="Original vocals" title="Original vocals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M17.5 5.5c1.6 1.8 1.6 4.7 0 6.5M20.5 3c3 3.3 3 8.7 0 12"/></svg></button><button type="button" id="rmInst" class="ib rd on" aria-label="Backing track" title="Backing track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button></div>
+        <button type="button" id="inviteBtn" class="ib rd" aria-label="Invite friends with a QR code" title="Invite friends with a QR code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v2M14 20h2M18 18h2v2"/></svg></button>
+      </div>
+      <div class="rm-pad">
+        <button type="button" id="rmVolUp" class="pk up" aria-label="Louder" title="Louder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h6M19 9v6"/></svg></button>
+        <button type="button" id="rmLyrics" class="pk lf" aria-label="Lyrics on the TV" title="Lyrics on the TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
+        <button type="button" id="rmPause" class="pk mid" aria-label="Pause" title="Pause"><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button>
+        <button type="button" id="rmStart" class="pk mid hidden" aria-label="Start the TV player" title="Start the TV player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button>
+        <button type="button" id="rmSkip" class="pk rt" aria-label="Skip to the next song" title="Skip to the next song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
+        <button type="button" id="rmVolDown" class="pk dn" aria-label="Quieter" title="Quieter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h5"/></svg></button>
+      </div>
+      <div class="rm-vol"><span id="rmVolPct">100%</span></div>
+      <div class="rm-row">
+        <button type="button" id="rmLyrSmaller" class="ib rd" aria-label="Smaller lyrics" title="Smaller lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l5-13 5 13M5 14.5h6"/><path d="M16 12h5"/></svg></button>
+        <button type="button" id="rmLyrBigger" class="ib rd" aria-label="Bigger lyrics" title="Bigger lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l5-13 5 13M5 14.5h6"/><path d="M16 12h6M19 9v6"/></svg><span class="bdg" id="rmLyrSize">120%</span></button>
+        <button type="button" id="rmScore" class="ib rd" aria-label="Singing score: off" title="Singing score: off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button type="button" id="rmScoreLvl" class="ib rd lvl" aria-label="Score difficulty" title="Score difficulty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="b1" d="M6 19v-4"/><path class="b2" d="M12 19v-8"/><path class="b3" d="M18 19V7"/></svg></button>
+        <button type="button" id="rmEditLyr" class="ib rd" aria-label="Fix lyrics" title="Fix lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
       </div>
     </div>
     <div class="dashcard hidden" id="scoreCard">
       <div><b>Singing score</b><span id="scoreReady">Checking songs…</span></div>
       <button id="scorePrep" title="Make the scoring melody for every song in the library">Prepare all</button>
-    </div>
-    <div class="dashcard dash-only" id="inviteCard">
-      <div><b>Invite friends</b><span>Show a QR code they can scan to join</span></div>
-      <button id="inviteBtn" class="primary">Show QR</button>
     </div>
     <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
       <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="hits">Hits</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
@@ -1555,6 +1582,9 @@ $("lyrBigger").onclick = $("rmLyrBigger").onclick = () => resizeLyrics(+0.1);
 applyLyricsSize();
 updateLyricsButton();
 
+// Icon-only buttons on the phone remote: their name lives in aria-label and title.
+function setLabel(el, text) { el.setAttribute("aria-label", text); el.title = text; }
+
 // ---------------- music volume ----------------
 // Shared with the phones like the lyrics size. On the TV the sound goes
 // through Web Audio gain nodes when possible: iPhone / iPad ignore a page's
@@ -1606,12 +1636,16 @@ function applyVolume() {
     }
   }
   const pct = (volMuted ? 0 : volume) + "%";
-  for (const [sl, pc, mu] of [["volSlider", "volPct", "volMute"], ["rmVol", "rmVolPct", "rmVolMute"]]) {
-    if (document.activeElement !== $(sl)) $(sl).value = volume;     // don't fight a finger on the slider
-    $(pc).textContent = volMuted ? "muted" : pct;
-    $(mu).textContent = volMuted || volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊";
-    $(mu).classList.toggle("muted", volMuted);
-  }
+  if (document.activeElement !== $("volSlider")) $("volSlider").value = volume;     // don't fight a finger on the slider
+  $("volPct").textContent = volMuted ? "muted" : pct;
+  $("volMute").textContent = volMuted || volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊";
+  $("volMute").classList.toggle("muted", volMuted);
+  // Phone remote: icon only; the number shows under the round pad.
+  $("rmVolPct").textContent = volMuted ? "Muted" : "Volume " + pct;
+  const rmMute = $("rmVolMute");
+  rmMute.classList.toggle("muted", volMuted || volume === 0);
+  rmMute.classList.toggle("quiet", !volMuted && volume > 0 && volume < 50);
+  setLabel(rmMute, volMuted ? "Unmute the music" : "Mute the music");
   $("rmVolDown").disabled = volume <= 0;
   $("rmVolUp").disabled = volume >= 100;
 }
@@ -1626,10 +1660,8 @@ function sendVolume(v, final) {
   if (final || now - volLast > 250) { volLast = now; setPlayer({ volume: v, muted: false }); }
   else volTimer = setTimeout(() => { volLast = Date.now(); setPlayer({ volume: v, muted: false }); }, 250);
 }
-for (const id of ["volSlider", "rmVol"]) {
-  $(id).addEventListener("input", (e) => sendVolume(+e.target.value, false));
-  $(id).addEventListener("change", (e) => sendVolume(+e.target.value, true));
-}
+$("volSlider").addEventListener("input", (e) => sendVolume(+e.target.value, false));
+$("volSlider").addEventListener("change", (e) => sendVolume(+e.target.value, true));
 const stepVolume = (d) => setPlayer({ volume: Math.max(0, Math.min(100, volume + d)), muted: false });
 $("rmVolDown").onclick = () => stepVolume(-10);
 $("rmVolUp").onclick = () => stepVolume(+10);
@@ -1658,21 +1690,24 @@ function renderNowCard() {
   $("nowCard").classList.remove("hidden");
   $("rmStart").classList.toggle("hidden", serverStarted);
   $("rmWarn").classList.toggle("hidden", !(serverStarted && tvSoundBlocked));
-  $("rmFs").textContent = fullscreen ? "Exit TV fullscreen" : "TV fullscreen";
+  setLabel($("rmFs"), fullscreen ? "Exit TV fullscreen" : "TV fullscreen");
   $("rmFs").classList.toggle("on", fullscreen);
+  $("rmFs").classList.toggle("is-on", fullscreen);
+  $("rmPause").classList.toggle("hidden", !serverStarted);
   for (const id of ["rmOrig", "rmInst", "rmSkip"]) $(id).disabled = !nowItem;
   $("rmPause").disabled = !nowItem || !nowItem.ready;
   $("rmEditLyr").disabled = !nowItem || !nowItem.ready;
-  $("rmPause").textContent = paused ? "▶ Resume" : "❚❚ Pause";
-  $("rmPause").classList.toggle("on", paused && !!nowItem);
+  setLabel($("rmPause"), paused ? "Resume" : "Pause");
+  $("rmPause").classList.toggle("is-on", paused && !!nowItem);
+  $("rmDot").className = "nc-dot" + (!nowItem ? "" : nowItem.ready && serverStarted && !paused ? " live" : " wait");
   renderScoreInfo();
   if (!nowItem) {
     $("rmTitle").textContent = "Nothing playing";
     $("rmStatus").textContent = serverStarted ? "Add a song from Add songs." : "The TV player isn't started yet.";
-    $("rmLyrics").disabled = true; $("rmLyrics").textContent = "Lyrics";
+    $("rmLyrics").disabled = true; $("rmLyrics").classList.remove("on"); setLabel($("rmLyrics"), "Lyrics on the TV");
     return;
   }
-  $("rmTitle").textContent = (nowItem.title || nowItem.video_id) + (nowItem.singer ? ` — ${nowItem.singer}` : "");
+  $("rmTitle").innerHTML = esc(nowItem.title || nowItem.video_id) + (nowItem.singer ? ` <span class="by">— ${esc(nowItem.singer)}</span>` : "");
   $("rmStatus").textContent = !nowItem.ready ? stageInfo(nowItem).text
     : !serverStarted ? "Ready. Tap Start to play it on the TV."
     : paused ? "Paused on the TV" : "Now playing on the TV";
@@ -1680,7 +1715,7 @@ function renderNowCard() {
   const has = !!nowItem.has_lyrics;
   const lb = $("rmLyrics");
   lb.disabled = !has;
-  lb.textContent = !has ? "No lyrics" : showLyrics ? "Lyrics: on" : "Lyrics: off";
+  setLabel(lb, !has ? "No lyrics for this song" : showLyrics ? "Lyrics on the TV: on (tap to hide)" : "Lyrics on the TV: off (tap to show)");
   lb.classList.toggle("on", has && showLyrics);
 }
 $("rmOrig").onclick = () => setPlayer({ mode: "orig" });
@@ -2623,9 +2658,11 @@ $("rmPause").onclick = () => setPlayer({ paused: !paused });
 function confirmSkip() {
   // Two taps within 3 s, so a stray tap on a phone doesn't skip someone's song.
   const b = $("rmSkip");
-  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = "Skip ›"; return true; }
-  b.dataset.armed = "1"; b.textContent = "Tap again to skip";
-  setTimeout(() => { delete b.dataset.armed; b.textContent = "Skip ›"; }, 3000);
+  const reset = () => { delete b.dataset.armed; b.classList.remove("armed"); setLabel(b, "Skip to the next song"); };
+  if (b.dataset.armed) { reset(); return true; }
+  b.dataset.armed = "1"; b.classList.add("armed"); setLabel(b, "Tap again to skip");
+  toast("Tap skip again to skip this song");
+  setTimeout(reset, 3000);
   return false;
 }
 
@@ -2981,12 +3018,15 @@ function stopMic() {
 // TV: turn the microphone, melody and live display on or off to match "scoring".
 function applyScoring() {
   const lvl = LEVELS[scoreLevel] || LEVELS.normal;
-  for (const [b, l] of [["scoreBtn", "scoreLvl"], ["rmScore", "rmScoreLvl"]]) {
-    $(b).textContent = scoring ? "🎤 Score: on" : "🎤 Score: off";
-    $(b).classList.toggle("on", scoring);
-    $(l).textContent = lvl.label;
-    $(l).classList.toggle("hidden", !scoring);
-  }
+  $("scoreBtn").textContent = scoring ? "🎤 Score: on" : "🎤 Score: off";
+  $("scoreBtn").classList.toggle("on", scoring);
+  $("scoreLvl").textContent = lvl.label;
+  $("scoreLvl").classList.toggle("hidden", !scoring);
+  $("rmScore").classList.toggle("okon", scoring);
+  setLabel($("rmScore"), scoring ? "Singing score: on" : "Singing score: off");
+  $("rmScoreLvl").dataset.lvl = scoreLevel;
+  setLabel($("rmScoreLvl"), "Score difficulty: " + lvl.label);
+  $("rmScoreLvl").classList.toggle("hidden", !scoring);
   if (!scoring) $("scoreCard").classList.add("hidden");     // shown by refreshScoreStatus only when there is work
   if (scoring) refreshScoreStatus();
   if (isRemote) return;
