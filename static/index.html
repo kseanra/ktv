@@ -121,6 +121,10 @@
   body.remote #searchResults .results-head:first-child button { padding: 8px 14px; font-size: 14px; }
   body.remote.sheet-open { overflow: hidden; }
   .seg { display: none; }
+  /* Phones: the Singers / Hits / YouTube / History switch and the region chips stay at the top while the list scrolls */
+  body.remote[data-view="add"] #addSeg { position: sticky; top: 8px; z-index: 25; box-shadow: 0 -8px 0 var(--panel), 0 4px 0 var(--panel); }
+  body.remote .sgtop { position: sticky; top: var(--segh, 52px); z-index: 24; background: var(--panel); padding-bottom: 6px; }
+  body.remote .sghd { top: calc(var(--segh, 52px) + var(--sgtoph, 48px)); }
   body.remote .seg { display: flex; margin: 8px 16px 0; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
   .seg button { flex: 1; border: 0; border-radius: 9px; background: transparent; color: var(--dim); padding: 9px; }
   .seg button.on { background: var(--chip); color: var(--text); font-weight: 600; }
@@ -561,7 +565,7 @@
     </div>
     <div id="tabSingers" class="hidden" style="display:contents">
       <div class="sgview" id="singerListView">
-        <div class="sgtop">
+        <div class="sgtop" id="sgTop">
           <div class="chips" id="sgRegions">
             <button data-r="" class="on">All</button><button data-r="HK">香港 HK</button><button data-r="CN">中國 CN</button><button data-r="TW,MO,SG,MY" title="Taiwan, Macau, Singapore and Malaysia">台澳星馬 TW+</button>
           </div>
@@ -1994,15 +1998,19 @@ function railJump(y) {
   // measured from the letter's rows: its header is sticky, so its own position moves
   const sec = $("sgList").querySelector(`.sgsec[data-l="${L}"]`), h = sec && sec.previousElementSibling;
   if (sec) {
-    if (isRemote) window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - h.offsetHeight - 4);
+    if (isRemote) window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - h.offsetHeight - $("sgTop").getBoundingClientRect().bottom);
     else $("sgList").scrollTop = sec.offsetTop - h.offsetHeight;
   }
   loadLetter(L);
 }
 // Phones: the page scrolls, so the rail is fixed; keep it below the list's top and above the tab bar.
 function placeRail() {
-  if (!isRemote || $("sgRail").classList.contains("hidden")) return;
-  const t = Math.max($("sgList").getBoundingClientRect().top, 8);
+  if (!isRemote) return;
+  // heights of the sticky bars, for the sticky letter headers below them
+  document.body.style.setProperty("--segh", $("addSeg").offsetHeight + 8 + "px");
+  document.body.style.setProperty("--sgtoph", $("sgTop").offsetHeight + "px");
+  if ($("sgRail").classList.contains("hidden")) return;
+  const t = Math.max($("sgList").getBoundingClientRect().top, $("sgTop").getBoundingClientRect().bottom + 4);
   $("sgRail").style.top = t + "px";
   $("sgRail").style.height = Math.max(160, innerHeight - 76 - t) + "px";
 }

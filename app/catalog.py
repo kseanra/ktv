@@ -739,12 +739,35 @@ def _download_singers() -> list[tuple]:
     # cities. The search is kept as an extra pass for anything missed.
     out, seen = [], set()
 
+    # MusicBrainz lists an artist under an area when it is their area, *or*
+    # where they were born or died. So a mainland singer born in Hong Kong
+    # came back with Hong Kong. The artist's own area (or country) decides
+    # the region when it belongs to one of the regions.
+    region_areas: dict[str, list[str]] = {}
+    area_region: dict[str, str] = {}
+    for code, label in REGIONS.items():
+        status.update(message=f"Listing the areas of {label}…")
+        try:
+            region_areas[code] = _region_areas(code)
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not list the areas of %s (%s); using search only", label, e)
+            region_areas[code] = []
+        for area in region_areas[code]:
+            area_region.setdefault(area, code)
+
+    def own_region(a, code):
+        if a.get("country") in REGIONS:
+            return a["country"]
+        own = (a.get("area") or {}).get("id")
+        return area_region.get(own, code)
+
     def add(artists, code):
         n = 0
         for a in artists:
             if a.get("id") and a["id"] not in seen:
-                row = _singer_row(a, code)
-                if row and code in CHINESE_NAME_ONLY and not row[3]:
+                code_a = own_region(a, code)
+                row = _singer_row(a, code_a)
+                if row and code_a in CHINESE_NAME_ONLY and not row[3]:
                     continue                    # no Chinese name: not a Chinese singer
                 if row:
                     seen.add(a["id"])
@@ -753,11 +776,7 @@ def _download_singers() -> list[tuple]:
         return n
 
     for code, label in REGIONS.items():
-        try:
-            areas = _region_areas(code)
-        except Exception as e:  # noqa: BLE001
-            log.warning("could not list the areas of %s (%s); using search only", label, e)
-            areas = []
+        areas = region_areas[code]
         status.update(total=status["total"] + len(areas) + 1)
         for k, area in enumerate(areas):
             offset, count = 0, None
