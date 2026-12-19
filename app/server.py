@@ -753,9 +753,11 @@ async def set_lyrics(video_id: str, body: LyricsUpdate):
 
 # ---- singers and songs (MusicBrainz, stored locally; see decision.md) ----
 @app.get("/api/singers")
-def singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list: int | None = None):
-    """The stored singers, or the singers of one of the user's lists (list=id)."""
-    return {**catalog.list_singers(q, region, offset, limit, list_id=list), "status": catalog.status,
+def singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list: int | None = None,
+            sort: str = "popular", letter: str = ""):
+    """The stored singers, or the singers of one of the user's lists (list=id).
+    sort=name: A-Z, with how many singers each letter has; letter=C: just C."""
+    return {**catalog.list_singers(q, region, offset, limit, list_id=list, sort=sort, letter=letter), "status": catalog.status,
             "regions": catalog.REGIONS}
 
 
