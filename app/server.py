@@ -253,6 +253,7 @@ class AddSong(BaseModel):
     duet: bool = False            # male + female duet: tag lyric lines M / F
     lyrics_query: str | None = None  # song name (+ singer) to look the lyrics up by
     redo_lyrics: bool = False     # song processed before: redo its lyrics with these options
+    as_is: bool = False           # song in the library: add it as it is, nothing processed again
 
 
 class PlayerUpdate(BaseModel):
@@ -373,6 +374,11 @@ def add_to_playlist(body: AddSong):
         raise HTTPException(400, "not a YouTube link")
     query = (body.lyrics_query or "").strip()
     old = manager.jobs.get(vid)
+    if body.as_is and old and old.status != "error":
+        # Already in the library (or still being processed): queue it as it is.
+        playlist.append({"video_id": vid, "singer": (body.singer or "").strip()[:20]})
+        reprioritize()
+        return {"added": vid, "position": len(playlist) - 1, "job": old.public()}
     if body.redo_lyrics and not body.skip_lyrics and old and old.status == "done":
         # Processed before: run the AI lyrics again with the new language,
         # lyrics name and duet setting (download and vocal removal are kept).
