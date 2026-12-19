@@ -24,7 +24,7 @@
   }
   .stage { --bg: #0b0a10; --panel: #15131c; --line: #2a2634; --text: #ece8f4; --dim: #8d86a0; --chip: #2a2634; --accent: #ff4f8b;
            --ok: #3ddc97; --err: #ff6b6b; --warn: #ffcf3f; color: var(--text); }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; touch-action: manipulation; }   /* no double-tap zoom on phones; pinch zoom still works */
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
   button, input, select { font: inherit; color: inherit; }
   button { background: var(--btn); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
@@ -416,8 +416,7 @@
   .rm-pad .pk:active:not(:disabled) { background: var(--hover); }
   .rm-pad .up, .rm-pad .dn { left: calc((var(--p) - var(--k)) / 2 - 1px); } .rm-pad .up { top: 4%; } .rm-pad .dn { bottom: 4%; }
   .rm-pad .lf, .rm-pad .rt { top: calc((var(--p) - var(--k)) / 2 - 1px); } .rm-pad .lf { left: 4%; } .rm-pad .rt { right: 4%; }
-  .rm-pad .lf.on { color: var(--accent); }
-  .rm-pad .rt.armed { color: var(--err); box-shadow: inset 0 0 0 2px var(--err); }
+  .rm-pad .armed { color: var(--err); box-shadow: inset 0 0 0 2px var(--err); }
   .rm-pad .mid { left: calc((var(--p) - var(--m)) / 2 - 1px); top: calc((var(--p) - var(--m)) / 2 - 1px); width: var(--m); height: var(--m); background: var(--accent); color: #fff; box-shadow: 0 6px 24px rgba(255, 79, 139, .35); }
   .rm-pad .mid svg { width: 38%; height: 38%; }
   .rm-pad .mid.is-on { background: var(--sung); color: #1a1400; box-shadow: 0 6px 24px rgba(255, 207, 63, .3); }
@@ -541,6 +540,7 @@
       <span class="offset" id="offVal">0.00 s</span>
       <button id="offPlus" title="Lyrics later">+</button>
       <span class="title" id="nowTitle"></span>
+      <button id="restartBtn" title="Play this song again from the start">⟲ Restart</button>
       <button id="playBtn">Pause</button>
       <button id="skipBtn">Skip ›</button>
       <button id="fsBtn">Fullscreen</button>
@@ -554,6 +554,7 @@
       <div class="nc-head">
         <span class="nc-dot" id="rmDot"></span>
         <div class="nc-text"><div class="nc-title" id="rmTitle"></div><div class="nc-status" id="rmStatus"></div></div>
+        <button type="button" id="rmEditLyr" class="ib rd sm hidden" aria-label="Fix lyrics" title="Fix lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
         <button type="button" id="rmFs" class="ib rd sm" aria-label="TV fullscreen" title="TV fullscreen"><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
       </div>
       <div class="nc-score hidden" id="rmScoreInfo"></div>
@@ -565,7 +566,7 @@
       </div>
       <div class="rm-pad">
         <button type="button" id="rmVolUp" class="pk up" aria-label="Louder" title="Louder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h6M19 9v6"/></svg></button>
-        <button type="button" id="rmLyrics" class="pk lf" aria-label="Lyrics on the TV" title="Lyrics on the TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
+        <button type="button" id="rmRestart" class="pk lf" aria-label="Restart this song" title="Restart this song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v5h5"/></svg></button>
         <button type="button" id="rmPause" class="pk mid" aria-label="Pause" title="Pause"><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button>
         <button type="button" id="rmStart" class="pk mid hidden" aria-label="Start the TV player" title="Start the TV player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button>
         <button type="button" id="rmSkip" class="pk rt" aria-label="Skip to the next song" title="Skip to the next song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
@@ -573,11 +574,11 @@
       </div>
       <div class="rm-vol"><span id="rmVolPct">100%</span></div>
       <div class="rm-row">
+        <button type="button" id="rmLyrics" class="ib rd" aria-label="Lyrics on the TV" title="Lyrics on the TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
         <button type="button" id="rmLyrSmaller" class="ib rd" aria-label="Smaller lyrics" title="Smaller lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l5-13 5 13M5 14.5h6"/><path d="M16 12h5"/></svg></button>
         <button type="button" id="rmLyrBigger" class="ib rd" aria-label="Bigger lyrics" title="Bigger lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l5-13 5 13M5 14.5h6"/><path d="M16 12h6M19 9v6"/></svg><span class="bdg" id="rmLyrSize">120%</span></button>
         <button type="button" id="rmScore" class="ib rd" aria-label="Singing score: off" title="Singing score: off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button type="button" id="rmScoreLvl" class="ib rd lvl" aria-label="Score difficulty" title="Score difficulty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="b1" d="M6 19v-4"/><path class="b2" d="M12 19v-8"/><path class="b3" d="M18 19V7"/></svg></button>
-        <button type="button" id="rmEditLyr" class="ib rd" aria-label="Fix lyrics" title="Fix lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
       </div>
     </div>
     <div class="dashcard hidden" id="scoreCard">
@@ -1541,6 +1542,10 @@ function applyPlayerState(ps) {
   scoring = !!ps.scoring; if (ps.score_level) scoreLevel = ps.score_level;
   scoreNoteServer = ps.score_note || ""; lastScore = ps.last_score || null;
   serverStarted = !!ps.started; tvSoundBlocked = !!ps.sound_blocked;
+  if (typeof ps.restart === "number") {
+    if (restartSeen !== null && ps.restart !== restartSeen) restartSong();
+    restartSeen = ps.restart;
+  }
   if (!isRemote && tvReady && ps.started && !started) startPlayer(false);   // started from a phone
   applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyScoring(); renderNowCard();
 }
@@ -1728,6 +1733,7 @@ function renderNowCard() {
   $("rmFs").classList.toggle("is-on", fullscreen);
   $("rmPause").classList.toggle("hidden", !serverStarted);
   for (const id of ["rmOrig", "rmInst", "rmSkip"]) $(id).disabled = !nowItem;
+  $("rmRestart").disabled = !nowItem || !nowItem.ready || !serverStarted;
   $("rmPause").disabled = !nowItem || !nowItem.ready;
   $("rmEditLyr").disabled = !nowItem || !nowItem.ready;
   setLabel($("rmPause"), paused ? "Resume" : "Pause");
@@ -1754,7 +1760,8 @@ function renderNowCard() {
 $("rmOrig").onclick = () => setPlayer({ mode: "orig" });
 $("rmInst").onclick = () => setPlayer({ mode: "inst" });
 $("rmLyrics").onclick = () => setPlayer({ show_lyrics: !showLyrics });
-$("rmSkip").onclick = () => { if (confirmSkip()) post("/api/next"); };
+$("rmSkip").onclick = () => { if (confirmTap($("rmSkip"), "Skip to the next song", "Tap again to skip", "Tap skip again to skip this song")) post("/api/next"); };
+$("rmRestart").onclick = () => { if (confirmTap($("rmRestart"), "Restart this song", "Tap again to restart", "Tap restart again to play this song from the start")) setPlayer({ restart: true, paused: false }); };
 $("rmEditLyr").onclick = () => { if (nowItem) openLyrics(nowItem.video_id); };
 $("rmFs").onclick = () => setPlayer({ fullscreen: !fullscreen });
 $("rmStart").onclick = () => setPlayer({ started: true });
@@ -2688,15 +2695,23 @@ if (isRemote && params.has("start")) {
   setTimeout(() => setPlayer({ started: true }), 0);
 }
 $("rmPause").onclick = () => setPlayer({ paused: !paused });
-function confirmSkip() {
-  // Two taps within 3 s, so a stray tap on a phone doesn't skip someone's song.
-  const b = $("rmSkip");
-  const reset = () => { delete b.dataset.armed; b.classList.remove("armed"); setLabel(b, "Skip to the next song"); };
+function confirmTap(b, label, armedLabel, hint) {
+  // Two taps within 3 s, so a stray tap on a phone doesn't skip or restart someone's song.
+  const reset = () => { delete b.dataset.armed; b.classList.remove("armed"); setLabel(b, label); };
   if (b.dataset.armed) { reset(); return true; }
-  b.dataset.armed = "1"; b.classList.add("armed"); setLabel(b, "Tap again to skip");
-  toast("Tap skip again to skip this song");
+  b.dataset.armed = "1"; b.classList.add("armed"); setLabel(b, armedLabel);
+  toast(hint);
   setTimeout(reset, 3000);
   return false;
+}
+$("restartBtn").onclick = () => setPlayer({ restart: true, paused: false });
+// Restart: the server counts restarts; the TV plays the current song from 0:00 when the count changes.
+let restartSeen = null;
+function restartSong() {
+  if (isRemote || !loadedId) return;
+  scoreSongChange(scoreCur);              // a fresh score for the new take
+  video.currentTime = 0; if (inst.src) inst.currentTime = 0;
+  if (!paused) video.play().catch(() => {});
 }
 
 video.addEventListener("play", () => { inst.currentTime = video.currentTime; inst.play().catch(() => {}); });

@@ -56,6 +56,7 @@ player = {"mode": "inst", "show_lyrics": True, "fullscreen": False, "paused": Fa
           "last_score": None,       # {"title", "score", "grade", "singer"} of the last scored song
           "started": False,         # TV player started (Start on the TV, or from a phone)
           "sound_blocked": False,   # TV browser blocks sound until someone clicks on the TV
+          "restart": 0,             # counts restarts: the TV replays the song when it changes
           "rev": 0}   # mode: "inst" (backing) | "orig"
 
 
@@ -267,6 +268,7 @@ class PlayerUpdate(BaseModel):
     score_note: str | None = None      # reported by the TV
     started: bool | None = None        # start the TV player (or, from the TV, reset on load)
     sound_blocked: bool | None = None  # reported by the TV
+    restart: bool | None = None        # play the current song again from the start
 
 
 class Process(BaseModel):
@@ -446,6 +448,9 @@ def update_player(body: PlayerUpdate):
         player["started"] = body.started
     if body.sound_blocked is not None:
         player["sound_blocked"] = body.sound_blocked
+    if body.restart:
+        player["restart"] += 1
+        player["paused"] = False
     player["rev"] += 1
     return player
 
