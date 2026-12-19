@@ -98,7 +98,7 @@ def _get(path: str, params: dict, tries: int = 4) -> dict:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            if e.code in (429, 503) and attempt < tries - 1:     # too fast / busy: back off
+            if e.code in (429, 500, 502, 503, 504) and attempt < tries - 1:   # too fast / busy / server hiccup: back off
                 time.sleep(2 + 3 * attempt)
                 continue
             raise
@@ -775,13 +775,20 @@ def _download_singers() -> list[tuple]:
                     n += 1
         return n
 
+    skipped: list[str] = []
     for code, label in REGIONS.items():
         areas = region_areas[code]
         status.update(total=status["total"] + len(areas) + 1)
         for k, area in enumerate(areas):
             offset, count = 0, None
             while count is None or offset < count:
-                d = _get("artist", {"area": area, "limit": 100, "offset": offset, "inc": "aliases+tags"})
+                try:
+                    d = _get("artist", {"area": area, "limit": 100, "offset": offset, "inc": "aliases+tags"})
+                except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+                    # one area failing (MusicBrainz sometimes answers 500) shouldn't lose the whole update
+                    log.warning("skipping the rest of area %s of %s at %d: %s", area, label, offset, e)
+                    skipped.append(area)
+                    break
                 count = d.get("artist-count", 0)
                 batch = d.get("artists") or []
                 if not batch:
@@ -805,6 +812,8 @@ def _download_singers() -> list[tuple]:
             add(batch, code)
             offset += len(batch)
         status.update(done=status["done"] + 1, message=f"{label}: done, {len(out)} singers so far")
+    if skipped:
+        log.warning("%d areas were skipped after MusicBrainz errors; run Update list again later to get them", len(skipped))
     return out
 
 
@@ -825,7 +834,12 @@ def _region_areas(code: str) -> list[str]:
         for area in level:
             if len(found) >= MAX_AREAS:
                 break
-            for child in _child_areas(area):
+            try:
+                children = _child_areas(area)
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+                log.warning("could not list the parts of area %s: %s", area, e)
+                continue
+            for child in children:
                 if child not in found:
                     found.append(child)
                     nxt.append(child)
