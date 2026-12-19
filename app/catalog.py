@@ -129,9 +129,16 @@ def _names(a: dict) -> tuple[str, str]:
     return zh, en
 
 
+# Gender of each artist seen while downloading (MusicBrainz: Male, Female,
+# Non-binary, Other, or none; groups have none), saved by _update.
+_genders: dict[str, str] = {}
+
+
 def _singer_row(a: dict, region: str) -> tuple | None:
     if a.get("type") not in KEEP_TYPES:
         return None
+    if a.get("id"):
+        _genders[a["id"]] = (a.get("gender") or "").lower()
     zh, en = _names(a)
     aliases = [al.get("name", "") for al in (a.get("aliases") or [])]
     # A rough "how well known" score: well-known artists have more aliases and tags.
@@ -162,6 +169,7 @@ def _db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS added (mbid TEXT PRIMARY KEY, row TEXT);  -- singers added by hand (kept through updates)
         CREATE TABLE IF NOT EXISTS lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, created REAL);
         CREATE TABLE IF NOT EXISTS list_members (list_id INTEGER, singer TEXT, added REAL, PRIMARY KEY (list_id, singer));
+        CREATE TABLE IF NOT EXISTS genders (mbid TEXT PRIMARY KEY, gender TEXT);  -- male / female / ... (people only)
         -- for the A-Z list: the letter a singer is filed under and the key they sort by
         CREATE TABLE IF NOT EXISTS sortkeys (mbid TEXT PRIMARY KEY, letter TEXT, skey TEXT);
         CREATE INDEX IF NOT EXISTS sortkeys_letter ON sortkeys(letter, skey);
@@ -276,8 +284,13 @@ def _fill_sortkeys(con) -> None:
 
 
 # ----------------------------------------------------------------- public: read
+KINDS = {"male": "s.type = 'Person' AND g.gender = 'male'",
+         "female": "s.type = 'Person' AND g.gender = 'female'",
+         "band": "s.type IN ('Group', 'Choir')"}
+
+
 def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list_id: int | None = None,
-                 sort: str = "popular", letter: str = "") -> dict:
+                 sort: str = "popular", letter: str = "", kind: str = "") -> dict:
     """sort="name": A-Z by sort key, with "letters" (how many singers under each
     letter); letter= then gives just that letter. A search always puts the best
     matches first."""
@@ -288,6 +301,8 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
         if list_id is not None:                 # a singer list made by the user
             where.append("s.mbid IN (SELECT singer FROM list_members WHERE list_id = ?)")
             args.append(list_id)
+        if kind in KINDS:                       # male / female singers, or bands
+            where.append(KINDS[kind])
         regs = [r for r in region.split(",") if r in REGIONS]    # one region, or several: "TW,MO,SG,MY"
         if regs:
             where.append(f"s.region IN ({','.join('?' * len(regs))})")
@@ -304,7 +319,7 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
             match = ("CASE WHEN ' ' || s.keys || ' ' LIKE ? THEN 0 "
                      "WHEN ' ' || s.keys LIKE ? THEN 1 ELSE 2 END, ")
             order_args = [f"% {k} %", f"% {k}%"]
-        base = "FROM singers s LEFT JOIN sortkeys k ON k.mbid = s.mbid"
+        base = "FROM singers s LEFT JOIN sortkeys k ON k.mbid = s.mbid LEFT JOIN genders g ON g.mbid = s.mbid"
         letters = None
         if sort == "name":
             w0 = ("WHERE " + " AND ".join(where)) if where else ""
@@ -325,8 +340,9 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
                 LIMIT ? OFFSET ?""",
             [*args, *order_args, max(1, min(limit, 500)), max(0, offset)]).fetchall()
         updated = _meta(con, "singers_updated")
+        has_genders = con.execute("SELECT 1 FROM genders WHERE gender != '' LIMIT 1").fetchone() is not None
         con.close()
-    out = {"total": total, "updated": float(updated) if updated else None,
+    out = {"has_genders": has_genders,"total": total, "updated": float(updated) if updated else None,
            "items": [{"mbid": r["mbid"], "name": r["name"], "zh": r["zh"], "en": r["en"], "region": r["region"],
                       "type": r["type"], "disambiguation": r["disambiguation"], "letter": r["letter"] or "#",
                       "listeners": r["listeners"],
@@ -483,6 +499,7 @@ def add_singer(mbid: str) -> dict:
     with _db_lock:
         con = _db()
         con.execute("INSERT OR REPLACE INTO singers VALUES (?,?,?,?,?,?,?,?,?,?)", row)
+        con.execute("INSERT OR REPLACE INTO genders VALUES (?, ?)", (mbid, (a.get("gender") or "").lower()))
         con.execute("INSERT OR REPLACE INTO added VALUES (?, ?)", (mbid, json.dumps(row, ensure_ascii=False)))
         con.commit()
         con.close()
@@ -679,9 +696,12 @@ def start_update() -> bool:
 
 def _update():
     try:
+        _genders.clear()
         rows = _download_singers()
         with _db_lock:
             con = _db()
+            con.executemany("INSERT OR REPLACE INTO genders VALUES (?, ?)",
+                            [(r[0], _genders.get(r[0], "")) for r in rows])
             con.execute("DELETE FROM singers")
             con.executemany("INSERT OR REPLACE INTO singers VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
             # singers added by hand from an online search stay in the list
@@ -727,7 +747,9 @@ def _download_singers() -> list[tuple]:
         for i, (zh, en, reg) in enumerate(fake):
             time.sleep(0.15)
             sort = zh if reg == "CN" else ", ".join(en.rsplit(" ", 1)[::-1]) if " " in en else en   # "Chan, Eason", as MusicBrainz has it
-            a = {"id": f"00000000-0000-0000-0000-{i:012d}", "name": zh, "sort-name": sort, "type": "Person",
+            group = en in ("Mayday",)
+            a = {"id": f"00000000-0000-0000-0000-{i:012d}", "name": zh, "sort-name": sort, "type": "Group" if group else "Person",
+                 "gender": None if group else "Female" if en in ("Joey Yung", "G.E.M.", "Faye Wong", "Jolin Tsai", "Anita Mui") else "Male",
                  "aliases": [{"name": en, "locale": "en", "primary": True}], "tags": [{"count": 12 - i}]}
             out.append(_singer_row(a, reg))
             status.update(done=i + 1, message=f"{zh}…")

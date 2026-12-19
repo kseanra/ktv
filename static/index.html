@@ -290,6 +290,12 @@
   .sgtop .chips { flex: 1; min-width: 0; padding: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .sgtop .chips::-webkit-scrollbar { display: none; }
   .sgtop .chips button { flex: none; }
+  .kindsel { flex: none; width: auto; padding: 5px 26px 5px 12px; font-size: 13px; border-radius: 99px; background-color: var(--btn); cursor: pointer;
+    appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 13px center, right 8px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  .kindsel.on { background-color: var(--accent); border-color: var(--accent); color: #fff; }
+  .kindsel option { background: var(--panel); color: var(--text); }
   .sglistname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; }
   .sgmenubtn { flex: none; display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border-radius: 99px; position: relative; }
   .sgmenubtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
@@ -567,7 +573,7 @@
       <div class="sgview" id="singerListView">
         <div class="sgtop" id="sgTop">
           <div class="chips" id="sgRegions">
-            <button data-r="" class="on">All</button><button data-r="HK">香港 HK</button><button data-r="CN">中國 CN</button><button data-r="TW,MO,SG,MY" title="Taiwan, Macau, Singapore and Malaysia">台澳星馬 TW+</button>
+            <select id="sgKind" class="kindsel" aria-label="Male, female or band"><option value="">全部 All</option><option value="male">男 Male</option><option value="female">女 Female</option><option value="band">組合 Band</option></select><button data-r="HK">香港 HK</button><button data-r="CN">中國 CN</button><button data-r="TW,MO,SG,MY" title="Taiwan, Macau, Singapore and Malaysia">台澳星馬</button>
           </div>
           <span class="sglistname hidden" id="sgListName"></span>
           <button id="sgMenuBtn" class="sgmenubtn" type="button" aria-expanded="false" aria-controls="sgMenu" aria-label="Options: search singers, singer lists, update" title="Search singers, singer lists, update">
@@ -1684,7 +1690,7 @@ $("rmStart").onclick = () => setPlayer({ started: true });
 const fmtCount = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
 const REGION_NAMES = { HK: "Hong Kong", TW: "Taiwan", CN: "Mainland China", MO: "Macau", SG: "Singapore", MY: "Malaysia",
                        "TW,MO,SG,MY": "Taiwan, Macau, Singapore or Malaysia" };
-let sg = { q: "", region: "", items: [], total: 0, loaded: false, seq: 0, statusTimer: null, note: "", online: null,
+let sg = { q: "", region: "", kind: "", items: [], total: 0, loaded: false, seq: 0, statusTimer: null, note: "", online: null,
            letters: {}, sec: {} };   // A-Z (no search): how many singers per letter, and each letter's loaded rows
 let sgSongs = { singer: null, songs: [], top: null, sort: "top" };
 const sgDisplay = (x) => x.zh && x.en && x.zh !== x.en ? [x.zh, x.en] : [x.zh || x.name, x.zh ? "" : (x.en && x.en !== x.name ? x.en : "")];
@@ -1839,7 +1845,7 @@ $("addSingerRes").addEventListener("click", async (e) => {
 // With a search: the best matches first, 60 at a time.
 const SG_PAGE = 100, SG_ROW = 48;
 function sgParams(extra) {
-  const p = new URLSearchParams({ region: currentList() ? "" : sg.region, ...extra });
+  const p = new URLSearchParams({ region: currentList() ? "" : sg.region, kind: currentList() ? "" : sg.kind, ...extra });
   if (currentList()) p.set("list", sg.listId);
   return p;
 }
@@ -1848,7 +1854,7 @@ async function loadSingers(reset) {
   const seq = ++sg.seq;
   if (reset) { sg.items = []; }
   if (reset) { sg.online = null; sg.note = ""; sg.useRegion = sg.region; }
-  const p = new URLSearchParams({ q: sg.q, region: currentList() ? "" : sg.useRegion, offset: reset ? 0 : sg.items.length, limit: 60 });
+  const p = new URLSearchParams({ q: sg.q, region: currentList() ? "" : sg.useRegion, kind: currentList() ? "" : sg.kind, offset: reset ? 0 : sg.items.length, limit: 60 });
   if (currentList()) p.set("list", sg.listId);
   let d;
   try { d = await (await fetch(`/api/singers?${p}`)).json(); } catch { return; }
@@ -1874,7 +1880,7 @@ async function loadLetters() {
   try { d = await (await fetch(`/api/singers?${sgParams({ sort: "name", limit: 1 })}`)).json(); } catch { return; }
   if (seq !== sg.seq) return;
   sg.loaded = true;
-  sg.letters = d.letters || {}; sg.sec = {};
+  sg.letters = d.letters || {}; sg.sec = {}; sg.hasGenders = d.has_genders;
   sg.total = d.total; sg.updated = d.updated;
   renderSingerInfo(d.status);
   renderSingers();
@@ -1956,8 +1962,13 @@ function renderSingers() {
     $("sgList").innerHTML = `<div class="empty">No singers in this list yet.<br>Tap <b>+ Add singer</b>.</div>`;
     return;
   }
+  if (!sg.q && !sg.total && (sg.kind === "male" || sg.kind === "female") && !sg.hasGenders) {
+    $("sgList").innerHTML = `<div class="empty">The singers' gender isn't saved yet.<br>Tap the options button (top right) and then <b>Update list</b> to get it from MusicBrainz.</div>`;
+    return;
+  }
   if (!sg.q && !sg.total) {
-    $("sgList").innerHTML = sg.region
+    $("sgList").innerHTML = sg.kind ? `<div class="empty">No ${esc($("sgKind").selectedOptions[0].text)} singers${sg.region ? ` from ${esc(REGION_NAMES[sg.region] || sg.region)}` : ""} in the list.</div>`
+      : sg.region
       ? `<div class="empty">No singers from ${esc(REGION_NAMES[sg.region] || sg.region)} in the list.</div>`
       : `<div class="empty">No singers yet.<br>Tap the options button (top right) and then <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
     return;
@@ -2105,10 +2116,18 @@ $("sgForm").addEventListener("submit", (e) => {
   runSingerSearch();
   if (isRemote) { $("sgSearch").blur(); toggleSgMenu(false); } // hide the keyboard and menu so the results show
 });
+// Region chips: tap one to show only that region, tap it again for every region.
 $("sgRegions").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-r]"); if (!b) return;
-  sg.region = b.dataset.r;
+  let b = e.target.closest("button[data-r]"); if (!b) return;
+  if (b.dataset.r === sg.region) b = null;
+  sg.region = b ? b.dataset.r : "";
   document.querySelectorAll("#sgRegions button").forEach((x) => x.classList.toggle("on", x === b));
+  loadSingers(true);
+});
+// Male / female singers or bands (the first chip), together with the region.
+$("sgKind").addEventListener("change", () => {
+  sg.kind = $("sgKind").value;
+  $("sgKind").classList.toggle("on", !!sg.kind);
   loadSingers(true);
 });
 $("sgList").addEventListener("click", (e) => {
