@@ -290,7 +290,7 @@ KINDS = {"male": "s.type = 'Person' AND g.gender = 'male'",
 
 
 def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list_id: int | None = None,
-                 sort: str = "popular", letter: str = "", kind: str = "") -> dict:
+                 sort: str = "popular", letter: str = "", kind: str = "", hide_empty: bool = False) -> dict:
     """sort="name": A-Z by sort key, with "letters" (how many singers under each
     letter); letter= then gives just that letter. A search always puts the best
     matches first."""
@@ -301,6 +301,11 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
         if list_id is not None:                 # a singer list made by the user
             where.append("s.mbid IN (SELECT singer FROM list_members WHERE list_id = ?)")
             args.append(list_id)
+        if hide_empty:
+            # leave out singers nobody listens to on ListenBrainz (almost always no
+            # songs either), and singers whose song list was fetched and is empty
+            where.append("COALESCE(p.listeners, 0) > 0 AND NOT (f.at IS NOT NULL AND "
+                         "NOT EXISTS (SELECT 1 FROM songs WHERE singer = s.mbid))")
         if kind in KINDS:                       # male / female singers, or bands
             where.append(KINDS[kind])
         regs = [r for r in region.split(",") if r in REGIONS]    # one region, or several: "TW,MO,SG,MY"
@@ -319,7 +324,8 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
             match = ("CASE WHEN ' ' || s.keys || ' ' LIKE ? THEN 0 "
                      "WHEN ' ' || s.keys LIKE ? THEN 1 ELSE 2 END, ")
             order_args = [f"% {k} %", f"% {k}%"]
-        base = "FROM singers s LEFT JOIN sortkeys k ON k.mbid = s.mbid LEFT JOIN genders g ON g.mbid = s.mbid"
+        base = ("FROM singers s LEFT JOIN sortkeys k ON k.mbid = s.mbid LEFT JOIN genders g ON g.mbid = s.mbid "
+                "LEFT JOIN fetched f ON f.singer = s.mbid LEFT JOIN popularity p ON p.mbid = s.mbid")
         letters = None
         if sort == "name":
             w0 = ("WHERE " + " AND ".join(where)) if where else ""
@@ -335,7 +341,7 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
         rows = con.execute(
             f"""SELECT s.*, k.letter, f.at AS fetched_at, p.listeners, p.listens,
                        (SELECT COUNT(*) FROM songs WHERE singer = s.mbid) AS songs
-                {base} LEFT JOIN fetched f ON f.singer = s.mbid LEFT JOIN popularity p ON p.mbid = s.mbid {w}
+                {base} {w}
                 ORDER BY {order}
                 LIMIT ? OFFSET ?""",
             [*args, *order_args, max(1, min(limit, 500)), max(0, offset)]).fetchall()

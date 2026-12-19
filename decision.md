@@ -314,3 +314,10 @@ SORTKEYS_VERSION to redo them all). Search also matches the romanised name.
 The list can hold thousands of singers, so the server sends how many each
 letter has, and each letter's singers load as they scroll into view (100 at a
 time). A search still shows the best matches first.
+
+Later the same day (Ken): the first chip is All / Male / Female / Band
+(gender saved from MusicBrainz on Update list; bands from the artist type),
+labels are English only, and the A–Z list leaves out singers nobody listens
+to on ListenBrainz or whose fetched song list is empty (a search still finds
+them, and a user's own list shows everyone in it). More singers load as the
+list scrolls, with no "Show more" button.

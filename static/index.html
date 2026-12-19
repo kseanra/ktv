@@ -330,6 +330,7 @@
   .sgrow.az .gap { flex: 1; }
   .sgrow .ls { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
   .sgph { border-bottom: 1px solid var(--line); }
+  .sgmore { padding: 14px 8px; text-align: center; font-size: 13px; color: var(--dim); }
   .qadd { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 22px; line-height: 1; display: grid; place-items: center; }
   .qadd:hover { border: 0; filter: brightness(1.08); }
   .qadd:disabled { opacity: .6; }
@@ -1848,7 +1849,9 @@ $("addSingerRes").addEventListener("click", async (e) => {
 // With a search: the best matches first, 60 at a time.
 const SG_PAGE = 100, SG_ROW = 48;
 function sgParams(extra) {
-  const p = new URLSearchParams({ region: currentList() ? "" : sg.region, kind: currentList() ? "" : sg.kind, ...extra });
+  // the A-Z list leaves out singers with no songs or listeners (a user's own list shows everyone in it)
+  const p = new URLSearchParams({ region: currentList() ? "" : sg.region, kind: currentList() ? "" : sg.kind,
+                                  hide_empty: currentList() ? "" : "1", ...extra });
   if (currentList()) p.set("list", sg.listId);
   return p;
 }
@@ -1900,7 +1903,7 @@ async function loadLetter(L, more = false) {
   sec.loading = false;
   sec.items = sec.items.concat(d.items); sec.total = d.total;
   const el = $("sgList").querySelector(`.sgsec[data-l="${L}"]`);
-  if (el) el.innerHTML = sectionHTML(L);
+  if (el) { el.innerHTML = sectionHTML(L); watchMore(); }
 }
 const sgIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></svg>`;
 // One singer in the list: just the name and how many people listen.
@@ -1914,7 +1917,7 @@ function sectionHTML(L) {
   const n = sg.letters[L] || 0, sec = sg.sec[L];
   if (!sec || !sec.items.length) return `<div class="sgph" style="height:${Math.min(n, SG_PAGE) * SG_ROW}px"></div>`;
   return sec.items.map((x, i) => azRow(x, `data-sl="${L}" data-si="${i}"`)).join("")
-    + (sec.items.length < (sec.total ?? n) ? `<button class="more" type="button" data-more="${L}">Show more ${esc(L)} (${(sec.total ?? n) - sec.items.length})</button>` : "");
+    + (sec.items.length < (sec.total ?? n) ? `<div class="sgmore" data-more="${L}">Loading more…</div>` : "");
 }
 const AZ = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"];
 let sgObserver = null;
@@ -1930,6 +1933,20 @@ function renderAZ() {
     for (const e of entries) if (e.isIntersecting) loadLetter(e.target.dataset.l);
   }, { root: isRemote ? null : $("sgList"), rootMargin: "400px 0px" });
   $("sgList").querySelectorAll(".sgsec").forEach((el) => sgObserver.observe(el));
+  watchMore();
+}
+// No "Show more" buttons: the next singers load when the end of what's shown comes near.
+let sgMoreObs = null;
+function watchMore() {
+  if (sgMoreObs) sgMoreObs.disconnect();
+  sgMoreObs = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const L = e.target.dataset.more;
+      if (L) loadLetter(L, true); else if (!sg.moreBusy) { sg.moreBusy = true; loadSingers(false).finally(() => { sg.moreBusy = false; }); }
+    }
+  }, { root: isRemote ? null : $("sgList"), rootMargin: "600px 0px" });
+  $("sgList").querySelectorAll(".sgmore").forEach((el) => sgMoreObs.observe(el));
 }
 
 function sgRow(x, attr) {
@@ -1981,8 +1998,9 @@ function renderSingers() {
     $("sgList").innerHTML = top + note + `<div class="empty">No singers found in the list.</div>` + onlineBlock();
     return;
   }
-  $("sgList").innerHTML = top + note + sg.items.map((x, i) => azRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<button class="more" id="sgMore" type="button">Show more (${sg.total - sg.items.length})</button>` : "")
+  $("sgList").innerHTML = top + note + sg.items.map((x, i) => azRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<div class="sgmore" data-more="">Loading more…</div>` : "")
     + onlineBlock();
+  watchMore();
 }
 
 // Search, singer lists and Update list sit behind the Options button; a dot
@@ -2152,8 +2170,6 @@ $("sgKind").addEventListener("change", () => {
   loadSingers(true);
 });
 $("sgList").addEventListener("click", (e) => {
-  if (e.target.id === "sgMore") { loadSingers(false); return; }
-  if (e.target.dataset.more) { loadLetter(e.target.dataset.more, true); return; }
   if (e.target.id === "sgOnlineBtn") { searchOnline(); return; }
   const rmb = e.target.closest("button[data-rm]");
   if (rmb) {
