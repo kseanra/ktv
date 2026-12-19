@@ -312,12 +312,15 @@
     padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
   /* phones: fixed at the right edge, centred between the top and the tab bar, like the Contacts app */
   /* phones: fixed at the right edge from the top of the list down to the tab bar (placeRail), like the Contacts app */
-  body.remote .sgrail { position: fixed; z-index: 20; right: max(0px, calc((100vw - 520px) / 2)); top: 8px; height: 70vh; width: 26px; }
-  body.remote .sgaz > .list { flex: 1; padding-right: 26px; }
-  .sgrail b { font-size: 11px; line-height: 1; font-weight: 700; color: var(--accent); padding: 0 4px; }
-  .sgrail { overflow: hidden; }
+  body.remote .sgrail { position: fixed; z-index: 20; right: max(0px, calc((100vw - 520px) / 2)); top: 8px; height: 70vh; width: 34px; }
+  body.remote .sgaz > .list { flex: 1; padding-right: 32px; }
+  .sgrail b { font-size: 12.5px; line-height: 1; font-weight: 700; color: var(--accent); padding: 0 6px;
+    transition: transform .08s ease-out; transform-origin: right center; }
+  /* while a finger slides down the index, the letters under it swell and move out from the edge (like a magnifier) */
+  .sgrail.scrub { border-radius: 99px; background: var(--card); }
+  .sgrail.scrub b.at { color: var(--text); }
   .sgrail b.off { color: var(--dim); opacity: .4; }
-  .sgbubble { position: fixed; right: 56px; top: 40%; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff;
+  .sgbubble { position: fixed; right: 92px; top: 40%; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff;
     font-size: 32px; font-weight: 700; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 30; }
   .sgbubble.on { opacity: 1; }
   .sghd { position: sticky; top: 0; z-index: 1; background: var(--panel); font-size: 12px; font-weight: 700; color: var(--accent); padding: 6px 8px 3px; }
@@ -2003,7 +2006,19 @@ function railJump(y) {
   while (k < AZ.length && !sg.letters[AZ[k]]) k++;           // an empty letter: the next one that has singers
   if (k >= AZ.length) { k = i; while (k > 0 && !sg.letters[AZ[k]]) k--; }
   const L = AZ[k];
-  $("sgBubble").textContent = AZ[i]; $("sgBubble").classList.add("on");
+  // magnifier: the letter under the finger and its neighbours get bigger
+  const f = (y - r.top) / r.height * AZ.length - 0.5;
+  $("sgRail").classList.add("scrub");
+  $("sgRail").querySelectorAll("b").forEach((b, j) => {
+    const g = Math.max(0, 1 - Math.abs(j - f) / 3.2), sc = 1 + 1.5 * g;
+    b.style.transform = g ? `translateX(${-34 * g}px) scale(${sc})` : "";
+    b.classList.toggle("at", j === i);
+  });
+  const bub = $("sgBubble");
+  bub.textContent = AZ[i]; bub.classList.add("on");
+  bub.style.top = Math.max(8, Math.min(innerHeight - 140, y - 32)) + "px";     // next to the finger
+  bub.style.right = (innerWidth - r.left + 76) + "px";
+  if (AZ[i] !== sg.railLetter) { sg.railLetter = AZ[i]; if (navigator.vibrate) try { navigator.vibrate(4); } catch {} }
   if (L === sg.railAt) return;
   sg.railAt = L;
   // measured from the letter's rows: its header is sticky, so its own position moves
@@ -2029,7 +2044,13 @@ addEventListener("scroll", placeRail, { passive: true });
 addEventListener("resize", placeRail);
 $("sgRail").addEventListener("pointerdown", (e) => { e.preventDefault(); sg.railAt = null; $("sgRail").setPointerCapture(e.pointerId); railJump(e.clientY); });
 $("sgRail").addEventListener("pointermove", (e) => { if ($("sgRail").hasPointerCapture(e.pointerId)) railJump(e.clientY); });
-for (const ev of ["pointerup", "pointercancel"]) $("sgRail").addEventListener(ev, () => setTimeout(() => $("sgBubble").classList.remove("on"), 300));
+function railEnd() {
+  setTimeout(() => $("sgBubble").classList.remove("on"), 300);
+  $("sgRail").classList.remove("scrub");
+  $("sgRail").querySelectorAll("b").forEach((b) => { b.style.transform = ""; b.classList.remove("at"); });
+  sg.railLetter = null;
+}
+for (const ev of ["pointerup", "pointercancel"]) $("sgRail").addEventListener(ev, railEnd);
 
 // While searching: any singer's top songs from Deezer, also singers that are
 // not in the Chinese list (e.g. Western singers).
