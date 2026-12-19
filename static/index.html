@@ -99,10 +99,9 @@
   .nbadge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: #fff;
     font-size: 10px; font-weight: 700; border-radius: 99px; padding: 1px 5px; min-width: 16px; }
   body.remote[data-view="dashboard"] .dash-only { display: flex; }
-  /* Remote: TV controls. Add songs: now singing, search, Singers / History. Playlist: the queue only. */
+  /* Remote: TV controls. Add songs: search, Singers / History. Playlist: the queue only. */
   body.remote .stats, body.remote #singer,
   body.remote:not([data-view="dashboard"]) #nowCard,
-  body.remote:not([data-view="add"]) #addNow,
   body.remote:not([data-view="add"]) #addForm,
   body.remote:not([data-view="add"]) #searchResults,
   body.remote:not([data-view="add"]) #addSeg,
@@ -122,12 +121,13 @@
   body.remote #searchResults .results-head:first-child button { padding: 8px 14px; font-size: 14px; }
   body.remote.sheet-open { overflow: hidden; }
   .seg { display: none; }
+  /* Phones: the Singers / Hits / YouTube / History switch and the region chips stay at the top while the list scrolls */
+  body.remote[data-view="add"] #addSeg { position: sticky; top: 8px; z-index: 25; box-shadow: 0 -8px 0 var(--panel), 0 4px 0 var(--panel); }
+  body.remote .sgtop { position: sticky; top: var(--segh, 52px); z-index: 24; background: var(--panel); padding-bottom: 6px; }
+  body.remote .sghd { top: calc(var(--segh, 52px) + var(--sgtoph, 48px)); }
   body.remote .seg { display: flex; margin: 8px 16px 0; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
   .seg button { flex: 1; border: 0; border-radius: 9px; background: transparent; color: var(--dim); padding: 9px; }
   .seg button.on { background: var(--chip); color: var(--text); font-weight: 600; }
-  .addnow { margin: 12px 16px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--accent); background: var(--sel); display: grid; gap: 1px; }
-  .addnow span { font-size: 12px; color: var(--dim); }
-  .addnow b { font-size: 16px; overflow-wrap: anywhere; }
   .you { font-size: 11px; font-weight: 700; color: #1a1400; background: #ffcf3f; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
   .hdrbtns { display: flex; gap: 6px; flex: none; }
   body.remote .side header { padding: 12px 14px; }
@@ -285,6 +285,56 @@
   .sghead b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sghead small { display: block; color: var(--dim); font-size: 12px; }
   .sghead button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+  /* Singers: A-Z list with a letter index on the right (see decision.md) */
+  .sgtop { display: flex; align-items: center; gap: 6px; padding: 8px 8px 0; }
+  .sgtop .chips { flex: 1; min-width: 0; padding: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sgtop .chips::-webkit-scrollbar { display: none; }
+  .sgtop .chips button { flex: none; }
+  .kindsel { flex: none; width: auto; padding: 5px 26px 5px 12px; font-size: 13px; border-radius: 99px; background-color: var(--btn); cursor: pointer;
+    appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 13px center, right 8px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  .kindsel.on { background-color: var(--accent); border-color: var(--accent); color: #fff; }
+  .kindsel option { background: var(--panel); color: var(--text); }
+  .sglistname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; }
+  .sgmenubtn { flex: none; display: grid; place-items: center; width: 40px; height: 34px; padding: 0; border-radius: 99px; position: relative; }
+  .sgmenubtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .sgmenubtn.dot::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .sgmenu { margin: 8px 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); display: grid; gap: 8px; }
+  .sgmenu .sglists, .sgmenu .sgbar { padding: 0; }
+  .sgmenu input { font-size: 16px; }
+  .sgactive { display: flex; align-items: center; gap: 8px; margin: 8px 8px 0; padding: 4px 4px 4px 12px; border-radius: 99px; background: var(--sel); font-size: 13px; }
+  .sgactive span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sgactive button { padding: 3px 10px; border-radius: 99px; font-size: 12px; }
+  .sgaz { display: flex; flex: 1; min-height: 0; position: relative; }
+  .sgaz > .list { flex: 1; min-width: 0; }
+  .sgrail { flex: none; width: 24px; display: flex; flex-direction: column; justify-content: space-around; align-items: center;
+    padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+  /* phones: fixed at the right edge, centred between the top and the tab bar, like the Contacts app */
+  /* phones: fixed at the right edge from the top of the list down to the tab bar (placeRail), like the Contacts app */
+  body.remote .sgrail { position: fixed; z-index: 20; right: max(0px, calc((100vw - 520px) / 2)); top: 8px; height: 70vh; width: 34px; }
+  body.remote .sgaz > .list { flex: 1; padding-right: 32px; }
+  .sgrail b { font-size: 12.5px; line-height: 1; font-weight: 700; color: var(--accent); padding: 0 6px;
+    transition: transform .08s ease-out; transform-origin: right center; }
+  /* while a finger slides down the index, the letters under it swell and move out from the edge (like a magnifier) */
+  .sgrail.scrub { border-radius: 99px; background: var(--card); }
+  .sgrail.scrub b.at { color: var(--text); }
+  .sgrail b.off { color: var(--dim); opacity: .4; }
+  .sgbubble { position: fixed; right: 92px; top: 40%; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 32px; font-weight: 700; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 30; }
+  .sgbubble.on { opacity: 1; }
+  .sghd { position: sticky; top: 0; z-index: 1; background: var(--panel); font-size: 12px; font-weight: 700; color: var(--accent); padding: 6px 8px 3px; }
+  .sgrow.az { height: 48px; padding: 0 8px; border-radius: 0; border-bottom: 1px solid var(--line); gap: 8px; }
+  .sgrow.az .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+  .sgrow.az .nm i { font-style: normal; font-weight: 400; color: var(--dim); font-size: 13px; margin-left: 6px; }
+  .sgrow.az .gap { flex: 1; }
+  .sgrow .ls { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .sgph { border-bottom: 1px solid var(--line); }
+  .sgmore { padding: 14px 8px; text-align: center; font-size: 13px; color: var(--dim); }
+  .qadd { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 22px; line-height: 1; display: grid; place-items: center; }
+  .qadd:hover { border: 0; filter: brightness(1.08); }
+  .qadd:disabled { opacity: .6; }
+  .qadd.done { background: var(--chip); color: var(--ok); font-size: 16px; }
   /* Hits: songs by year (Hong Kong / Taiwan / US / UK) */
   .hityear { display: flex; gap: 8px; padding: 8px 8px 0; }
   .hityear select { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; text-align: center; }
@@ -495,7 +545,6 @@
       <div><b>Invite friends</b><span>Show a QR code they can scan to join</span></div>
       <button id="inviteBtn" class="primary">Show QR</button>
     </div>
-    <div class="addnow hidden" id="addNow"><span id="addNowWho">Now singing</span><b id="addNowTitle"></b></div>
     <div class="seg" id="addSeg" role="tablist" aria-label="Find songs by">
       <button type="button" data-sub="singers" class="on">Singers</button><button type="button" data-sub="hits">Hits</button><button type="button" data-sub="youtube">YouTube</button><button type="button" data-sub="history">History</button>
     </div>
@@ -526,21 +575,33 @@
     </div>
     <div id="tabSingers" class="hidden" style="display:contents">
       <div class="sgview" id="singerListView">
-        <div class="sglists">
-          <select id="sgListSel" title="Which singer list to show"><option value="">All Chinese singers</option></select>
-          <button id="sgNewList" type="button">+ New list</button>
+        <div class="sgtop" id="sgTop">
+          <div class="chips" id="sgRegions">
+            <select id="sgKind" class="kindsel" aria-label="Male, female or band"><option value="">All</option><option value="male">Male</option><option value="female">Female</option><option value="band">Band</option></select><button data-r="HK">HK</button><button data-r="CN">CN</button><button data-r="TW,MO,SG,MY" title="Taiwan, Macau, Singapore and Malaysia">TW+</button>
+          </div>
+          <span class="sglistname hidden" id="sgListName"></span>
+          <button id="sgMenuBtn" class="sgmenubtn" type="button" aria-expanded="false" aria-controls="sgMenu" aria-label="Options: search singers, singer lists, update" title="Search singers, singer lists, update">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
         </div>
-        <form class="search sgform" id="sgForm" autocomplete="off">
-          <input id="sgSearch" type="search" enterkeyhint="search" placeholder="Search singers (中文 / English)" autocomplete="off">
-          <button type="submit" id="sgSearchBtn">Search</button>
-        </form>
-        <div class="chips" id="sgRegions">
-          <button data-r="" class="on">All</button><button data-r="HK">香港 HK</button><button data-r="TW">台灣 TW</button><button data-r="CN">中國 CN</button><button data-r="MO">澳門 MO</button><button data-r="SG">新加坡 SG</button><button data-r="MY">馬來西亞 MY</button>
+        <div class="sgmenu hidden" id="sgMenu">
+          <form class="sgform" id="sgForm" autocomplete="off">
+            <input id="sgSearch" type="search" enterkeyhint="search" placeholder="Search singers (中文 / English)" autocomplete="off">
+            <button type="submit" id="sgSearchBtn">Search</button>
+          </form>
+          <div class="sglists">
+            <select id="sgListSel" title="Which singer list to show"><option value="">All Chinese singers</option></select>
+            <button id="sgNewList" type="button">+ New list</button>
+          </div>
+          <div class="sgbar" id="sgUpdateBar"><span id="sgInfo"></span><button id="sgUpdate" type="button" title="Download the Chinese singer list from MusicBrainz again">Update list</button></div>
         </div>
-        <div class="sgbar" id="sgUpdateBar"><span id="sgInfo"></span><button id="sgUpdate" type="button" title="Download the Chinese singer list from MusicBrainz again">Update list</button></div>
+        <div class="sgactive hidden" id="sgActive"><span id="sgActiveText"></span><button id="sgClear" type="button" aria-label="Clear the search">✕</button></div>
         <div class="sgbar hidden" id="sgListBar"><span id="sgListInfo"></span>
           <button id="sgAddSinger" type="button">+ Add singer</button><button id="sgDelList" type="button">Delete list</button></div>
-        <div class="list" id="sgList"></div>
+        <div class="sgaz">
+          <div class="list" id="sgList"></div>
+          <div class="sgrail hidden" id="sgRail" aria-label="Jump to a letter"></div>
+          <div class="sgbubble" id="sgBubble" aria-hidden="true"></div>
+        </div>
       </div>
       <div class="sgview hidden" id="singerSongsView">
         <div class="sghead"><button id="sgBack" type="button">‹ Singers</button>
@@ -938,7 +999,10 @@ const fmtViews = (n) => !n ? "" : n >= 1e9 ? (n / 1e9).toFixed(1) + "B views" : 
 // local: songs already in the library that match (from the Singers tab);
 // shown above the YouTube results, ready to add straight away.
 let resultsLocal = [];
-async function searchSongs(q, local = []) {
+// A song picked from Singers or Hits is searched with these words added, so the
+// singer's official music video comes up first (the lyrics still use the plain name).
+const MV_WORDS = " official MV";
+async function searchSongs(q, local = [], extra = "") {
   const seq = ++searchSeq;
   resultsQuery = q; results = []; resultsLocal = local || [];
   $("searchResults").classList.remove("hidden"); document.body.classList.add("sheet-open");
@@ -948,7 +1012,7 @@ async function searchSongs(q, local = []) {
   $("addSubmit").disabled = true;
   if (isRemote) $("url").blur();           // hide the phone keyboard so results show
   try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q + extra)}`);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.detail || "Search failed");
     if (seq !== searchSeq) return;           // a newer search has started
@@ -1200,11 +1264,6 @@ function render(state) {
   }).join("");
 
   nowItem = state.playlist[0] || null;
-  $("addNow").classList.toggle("hidden", !nowItem);
-  if (nowItem) {
-    $("addNowWho").textContent = "Now singing" + (nowItem.singer ? ` · ${nowItem.singer}` : "");
-    $("addNowTitle").textContent = nowItem.title || nowItem.video_id;
-  }
   applyPlayerState(state.player);
   if (state.voice_labels) voiceLabels = state.voice_labels;
   renderNowCard();
@@ -1636,8 +1695,10 @@ $("rmStart").onclick = () => setPlayer({ started: true });
 // Chinese singers from MusicBrainz. Tap a singer for songs (fetched once, then
 // kept); tap a song to search YouTube for "song singer". See decision.md.
 const fmtCount = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
-const REGION_NAMES = { HK: "Hong Kong", TW: "Taiwan", CN: "Mainland China", MO: "Macau", SG: "Singapore", MY: "Malaysia" };
-let sg = { q: "", region: "", items: [], total: 0, loaded: false, seq: 0, statusTimer: null, note: "", online: null };
+const REGION_NAMES = { HK: "Hong Kong", TW: "Taiwan", CN: "Mainland China", MO: "Macau", SG: "Singapore", MY: "Malaysia",
+                       "TW,MO,SG,MY": "Taiwan, Macau, Singapore or Malaysia" };
+let sg = { q: "", region: "", kind: "", items: [], total: 0, loaded: false, seq: 0, statusTimer: null, note: "", online: null,
+           letters: {}, sec: {} };   // A-Z (no search): how many singers per letter, and each letter's loaded rows
 let sgSongs = { singer: null, songs: [], top: null, sort: "top" };
 const sgDisplay = (x) => x.zh && x.en && x.zh !== x.en ? [x.zh, x.en] : [x.zh || x.name, x.zh ? "" : (x.en && x.en !== x.name ? x.en : "")];
 
@@ -1668,6 +1729,9 @@ function syncListMode() {
   $("sgRegions").classList.toggle("hidden", !!l);
   $("sgUpdateBar").classList.toggle("hidden", !!l);
   $("sgListBar").classList.toggle("hidden", !l);
+  $("sgListName").classList.toggle("hidden", !l);
+  $("sgListName").textContent = l ? l.name : "";
+  syncMenuDot();
   if (l) $("sgListInfo").textContent = `${l.count} singer${l.count === 1 ? "" : "s"} in “${l.name}”`;
 }
 $("sgListSel").addEventListener("change", () => {
@@ -1783,11 +1847,23 @@ $("addSingerRes").addEventListener("click", async (e) => {
   } catch (err) { b.disabled = false; $("addSingerMsg").className = "msg err"; $("addSingerMsg").textContent = err.message; }
 });
 
+// Without a search: the A-Z list. First how many singers each letter has
+// (one small request), then each letter's singers as it scrolls into view.
+// With a search: the best matches first, 60 at a time.
+const SG_PAGE = 100, SG_ROW = 48;
+function sgParams(extra) {
+  // the A-Z list leaves out singers with no songs or listeners (a user's own list shows everyone in it)
+  const p = new URLSearchParams({ region: currentList() ? "" : sg.region, kind: currentList() ? "" : sg.kind,
+                                  hide_empty: currentList() ? "" : "1", ...extra });
+  if (currentList()) p.set("list", sg.listId);
+  return p;
+}
 async function loadSingers(reset) {
+  if (!sg.q) return loadLetters();
   const seq = ++sg.seq;
   if (reset) { sg.items = []; }
   if (reset) { sg.online = null; sg.note = ""; sg.useRegion = sg.region; }
-  const p = new URLSearchParams({ q: sg.q, region: currentList() ? "" : sg.useRegion, offset: reset ? 0 : sg.items.length, limit: 60 });
+  const p = new URLSearchParams({ q: sg.q, region: currentList() ? "" : sg.useRegion, kind: currentList() ? "" : sg.kind, offset: reset ? 0 : sg.items.length, limit: 60 });
   if (currentList()) p.set("list", sg.listId);
   let d;
   try { d = await (await fetch(`/api/singers?${p}`)).json(); } catch { return; }
@@ -1805,6 +1881,75 @@ async function loadSingers(reset) {
   sg.total = d.total; sg.updated = d.updated;
   renderSingerInfo(d.status);
   renderSingers();
+}
+async function loadLetters() {
+  const seq = ++sg.seq;
+  sg.online = null; sg.note = ""; sg.items = [];
+  let d;
+  try { d = await (await fetch(`/api/singers?${sgParams({ sort: "name", limit: 1 })}`)).json(); } catch { return; }
+  if (seq !== sg.seq) return;
+  sg.loaded = true;
+  sg.letters = d.letters || {}; sg.sec = {}; sg.hasGenders = d.has_genders;
+  sg.total = d.total; sg.updated = d.updated;
+  renderSingerInfo(d.status);
+  renderSingers();
+}
+async function loadLetter(L, more = false) {
+  const sec = sg.sec[L] || (sg.sec[L] = { items: [], loading: false });
+  if (sec.loading || (!more && sec.items.length)) return;
+  sec.loading = true;
+  const seq = sg.seq;
+  let d;
+  try { d = await (await fetch(`/api/singers?${sgParams({ sort: "name", letter: L, offset: sec.items.length, limit: SG_PAGE })}`)).json(); }
+  catch { sec.loading = false; return; }
+  if (seq !== sg.seq) return;
+  sec.loading = false;
+  sec.items = sec.items.concat(d.items); sec.total = d.total;
+  const el = $("sgList").querySelector(`.sgsec[data-l="${L}"]`);
+  if (el) { el.innerHTML = sectionHTML(L); watchMore(); }
+}
+const sgIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></svg>`;
+// One singer in the list: just the name and how many people listen.
+function azRow(x, attr) {
+  const [main, sub] = sgDisplay(x);
+  const rm = currentList() && x.mbid ? `<button class="rm" type="button" data-rm="${esc(x.mbid)}" title="Remove from this list">✕</button>` : "";
+  const ls = x.listeners ? `<span class="ls" title="${x.listeners.toLocaleString()} listeners on ListenBrainz">${sgIcon}${fmtCount(x.listeners)}</span>` : "";
+  return `<div class="sgrow az" ${attr}><span class="nm">${esc(main)}${sub ? `<i>${esc(sub)}</i>` : ""}</span><span class="gap"></span>${ls}${rm}<span class="chev">›</span></div>`;
+}
+function sectionHTML(L) {
+  const n = sg.letters[L] || 0, sec = sg.sec[L];
+  if (!sec || !sec.items.length) return `<div class="sgph" style="height:${Math.min(n, SG_PAGE) * SG_ROW}px"></div>`;
+  return sec.items.map((x, i) => azRow(x, `data-sl="${L}" data-si="${i}"`)).join("")
+    + (sec.items.length < (sec.total ?? n) ? `<div class="sgmore" data-more="${L}">Loading more…</div>` : "");
+}
+const AZ = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"];
+let sgObserver = null;
+function renderAZ() {
+  const have = AZ.filter((L) => sg.letters[L]);
+  $("sgList").innerHTML = have.map((L) => `<div class="sghd" id="sgL-${L === "#" ? "num" : L}">${L}</div><div class="sgsec" data-l="${L}">${sectionHTML(L)}</div>`).join("");
+  $("sgRail").innerHTML = AZ.map((L) => `<b data-l="${L}" class="${sg.letters[L] ? "" : "off"}">${L}</b>`).join("");
+  $("sgRail").classList.toggle("hidden", have.length < 2);
+  requestAnimationFrame(placeRail);
+  // load each letter as it comes near the screen
+  if (sgObserver) sgObserver.disconnect();
+  sgObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) loadLetter(e.target.dataset.l);
+  }, { root: isRemote ? null : $("sgList"), rootMargin: "400px 0px" });
+  $("sgList").querySelectorAll(".sgsec").forEach((el) => sgObserver.observe(el));
+  watchMore();
+}
+// No "Show more" buttons: the next singers load when the end of what's shown comes near.
+let sgMoreObs = null;
+function watchMore() {
+  if (sgMoreObs) sgMoreObs.disconnect();
+  sgMoreObs = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const L = e.target.dataset.more;
+      if (L) loadLetter(L, true); else if (!sg.moreBusy) { sg.moreBusy = true; loadSingers(false).finally(() => { sg.moreBusy = false; }); }
+    }
+  }, { root: isRemote ? null : $("sgList"), rootMargin: "600px 0px" });
+  $("sgList").querySelectorAll(".sgmore").forEach((el) => sgMoreObs.observe(el));
 }
 
 function sgRow(x, attr) {
@@ -1830,21 +1975,103 @@ function onlineBlock() {
 }
 
 function renderSingers() {
+  syncMenuDot();
+  $("sgActive").classList.toggle("hidden", !sg.q);
+  $("sgActiveText").textContent = sg.q ? `Singers matching “${sg.q}”` : "";
+  if (!sg.q) $("sgRail").classList.add("hidden");
   const note = sg.note ? `<div class="lyrsrc" style="padding:8px;text-align:left">${esc(sg.note)}</div>` : "";
   const top = topRow();
-  if (!sg.items.length && currentList() && !sg.q) {
+  if (!sg.q && currentList() && !sg.total) {
     $("sgList").innerHTML = `<div class="empty">No singers in this list yet.<br>Tap <b>+ Add singer</b>.</div>`;
     return;
   }
-  if (!sg.items.length) {
-    $("sgList").innerHTML = sg.q || sg.region
-      ? top + note + `<div class="empty">No singers found in the list.</div>` + onlineBlock()
-      : `<div class="empty">No singers yet.<br>Tap <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
+  if (!sg.q && !sg.total && (sg.kind === "male" || sg.kind === "female") && !sg.hasGenders) {
+    $("sgList").innerHTML = `<div class="empty">The singers' gender isn't saved yet.<br>Tap the options button (top right) and then <b>Update list</b> to get it from MusicBrainz.</div>`;
     return;
   }
-  $("sgList").innerHTML = top + note + sg.items.map((x, i) => sgRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<button class="more" id="sgMore" type="button">Show more (${sg.total - sg.items.length})</button>` : "")
+  if (!sg.q && !sg.total) {
+    $("sgList").innerHTML = sg.kind ? `<div class="empty">No ${esc($("sgKind").selectedOptions[0].text)} singers${sg.region ? ` from ${esc(REGION_NAMES[sg.region] || sg.region)}` : ""} in the list.</div>`
+      : sg.region
+      ? `<div class="empty">No singers from ${esc(REGION_NAMES[sg.region] || sg.region)} in the list.</div>`
+      : `<div class="empty">No singers yet.<br>Tap the options button (top right) and then <b>Update list</b> to download the Chinese singer list from MusicBrainz (about 10-20 minutes in the background, needs internet).</div>`;
+    return;
+  }
+  if (!sg.q) { renderAZ(); return; }
+  if (!sg.items.length) {
+    $("sgList").innerHTML = top + note + `<div class="empty">No singers found in the list.</div>` + onlineBlock();
+    return;
+  }
+  $("sgList").innerHTML = top + note + sg.items.map((x, i) => azRow(x, `data-si="${i}"`)).join("") + (sg.items.length < sg.total ? `<div class="sgmore" data-more="">Loading more…</div>` : "")
     + onlineBlock();
+  watchMore();
 }
+
+// Search, singer lists and Update list sit behind the Options button; a dot
+// on it shows a search or a list is on. The region chips stay in view.
+function syncMenuDot() { $("sgMenuBtn").classList.toggle("dot", !!(sg.q || currentList())); }
+function toggleSgMenu(open) {
+  const on = open ?? $("sgMenu").classList.contains("hidden");
+  $("sgMenu").classList.toggle("hidden", !on);
+  $("sgMenuBtn").setAttribute("aria-expanded", String(on));
+  if (on) $("sgSearch").focus();
+  requestAnimationFrame(placeRail);
+}
+$("sgMenuBtn").onclick = () => toggleSgMenu();
+$("sgClear").onclick = () => { $("sgSearch").value = ""; sg.q = ""; loadSingers(true); };
+
+// Letter index: tap or slide a finger down it to jump to a letter.
+function railJump(y) {
+  const r = $("sgRail").getBoundingClientRect();
+  const i = Math.max(0, Math.min(AZ.length - 1, Math.floor((y - r.top) / r.height * AZ.length)));
+  let k = i;
+  while (k < AZ.length && !sg.letters[AZ[k]]) k++;           // an empty letter: the next one that has singers
+  if (k >= AZ.length) { k = i; while (k > 0 && !sg.letters[AZ[k]]) k--; }
+  const L = AZ[k];
+  // magnifier: the letter under the finger and its neighbours get bigger
+  const f = (y - r.top) / r.height * AZ.length - 0.5;
+  $("sgRail").classList.add("scrub");
+  $("sgRail").querySelectorAll("b").forEach((b, j) => {
+    const g = Math.max(0, 1 - Math.abs(j - f) / 3.2), sc = 1 + 1.5 * g;
+    b.style.transform = g ? `translateX(${-34 * g}px) scale(${sc})` : "";
+    b.classList.toggle("at", j === i);
+  });
+  const bub = $("sgBubble");
+  bub.textContent = AZ[i]; bub.classList.add("on");
+  bub.style.top = Math.max(8, Math.min(innerHeight - 140, y - 32)) + "px";     // next to the finger
+  bub.style.right = (innerWidth - r.left + 76) + "px";
+  if (AZ[i] !== sg.railLetter) { sg.railLetter = AZ[i]; if (navigator.vibrate) try { navigator.vibrate(4); } catch {} }
+  if (L === sg.railAt) return;
+  sg.railAt = L;
+  // measured from the letter's rows: its header is sticky, so its own position moves
+  const sec = $("sgList").querySelector(`.sgsec[data-l="${L}"]`), h = sec && sec.previousElementSibling;
+  if (sec) {
+    if (isRemote) window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - h.offsetHeight - $("sgTop").getBoundingClientRect().bottom);
+    else $("sgList").scrollTop = sec.offsetTop - h.offsetHeight;
+  }
+  loadLetter(L);
+}
+// Phones: the page scrolls, so the rail is fixed; keep it below the list's top and above the tab bar.
+function placeRail() {
+  if (!isRemote) return;
+  // heights of the sticky bars, for the sticky letter headers below them
+  document.body.style.setProperty("--segh", $("addSeg").offsetHeight + 8 + "px");
+  document.body.style.setProperty("--sgtoph", $("sgTop").offsetHeight + "px");
+  if ($("sgRail").classList.contains("hidden")) return;
+  const t = Math.max($("sgList").getBoundingClientRect().top, $("sgTop").getBoundingClientRect().bottom + 4);
+  $("sgRail").style.top = t + "px";
+  $("sgRail").style.height = Math.max(160, innerHeight - 76 - t) + "px";
+}
+addEventListener("scroll", placeRail, { passive: true });
+addEventListener("resize", placeRail);
+$("sgRail").addEventListener("pointerdown", (e) => { e.preventDefault(); sg.railAt = null; $("sgRail").setPointerCapture(e.pointerId); railJump(e.clientY); });
+$("sgRail").addEventListener("pointermove", (e) => { if ($("sgRail").hasPointerCapture(e.pointerId)) railJump(e.clientY); });
+function railEnd() {
+  setTimeout(() => $("sgBubble").classList.remove("on"), 300);
+  $("sgRail").classList.remove("scrub");
+  $("sgRail").querySelectorAll("b").forEach((b) => { b.style.transform = ""; b.classList.remove("at"); });
+  sg.railLetter = null;
+}
+for (const ev of ["pointerup", "pointercancel"]) $("sgRail").addEventListener(ev, railEnd);
 
 // While searching: any singer's top songs from Deezer, also singers that are
 // not in the Chinese list (e.g. Western singers).
@@ -1929,16 +2156,23 @@ $("sgForm").addEventListener("submit", (e) => {
   e.preventDefault();
   sg.q = null;                       // always search again on Search / Enter
   runSingerSearch();
-  if (isRemote) $("sgSearch").blur(); // hide the phone keyboard so the results show
+  if (isRemote) { $("sgSearch").blur(); toggleSgMenu(false); } // hide the keyboard and menu so the results show
 });
+// Region chips: tap one to show only that region, tap it again for every region.
 $("sgRegions").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-r]"); if (!b) return;
-  sg.region = b.dataset.r;
+  let b = e.target.closest("button[data-r]"); if (!b) return;
+  if (b.dataset.r === sg.region) b = null;
+  sg.region = b ? b.dataset.r : "";
   document.querySelectorAll("#sgRegions button").forEach((x) => x.classList.toggle("on", x === b));
   loadSingers(true);
 });
+// Male / female singers or bands (the first chip), together with the region.
+$("sgKind").addEventListener("change", () => {
+  sg.kind = $("sgKind").value;
+  $("sgKind").classList.toggle("on", !!sg.kind);
+  loadSingers(true);
+});
 $("sgList").addEventListener("click", (e) => {
-  if (e.target.id === "sgMore") { loadSingers(false); return; }
   if (e.target.id === "sgOnlineBtn") { searchOnline(); return; }
   const rmb = e.target.closest("button[data-rm]");
   if (rmb) {
@@ -1949,12 +2183,13 @@ $("sgList").addEventListener("click", (e) => {
   const row = e.target.closest(".sgrow"); if (!row) return;
   if (row.dataset.top) { openSinger({ name: sg.q, deezerOnly: true }); return; }
   if (row.dataset.oi != null) { addOnlineSinger(sg.online[+row.dataset.oi]); return; }
-  openSinger(sg.items[+row.dataset.si]);
+  openSinger((row.dataset.sl ? sg.sec[row.dataset.sl].items : sg.items)[+row.dataset.si]);
 });
 
 async function openSinger(x, refresh = false) {
   if (!x) return;
   sgSongs = { singer: x, songs: [], top: null, sort: x.deezerOnly ? "top" : sgSongs.sort || "top" };
+  if (!$("singerListView").classList.contains("hidden")) sg.backTo = isRemote ? window.scrollY : $("sgList").scrollTop;   // back to the same place
   $("singerListView").classList.add("hidden");
   $("singerSongsView").classList.remove("hidden");
   $("singerSongsView").classList.toggle("deezer", !!x.deezerOnly);
@@ -2025,7 +2260,7 @@ function renderTop(f) {
   $("songList").innerHTML = (list.map(([s, n]) => `<div class="sgrow" data-title="${esc(s.title)}"><span class="rk">${n}</span>
       <div><b>${esc(s.title)}${s.local && s.local.length ? ` <span class="tag ok" title="Already in your library">in library</span>` : ""}</b><small>${[
         s.listens ? `${fmtCount(s.listens)} plays` : "", s.album && s.album !== s.title ? s.album : "", fmtDur(s.length)].filter(Boolean).map(esc).join(" · ")}</small></div>
-      <span class="chev">⌕</span></div>`).join("") || `<div class="empty">No songs match.</div>`) + foot;
+      ${qaddBtn(s.title)}</div>`).join("") || `<div class="empty">No songs match.</div>`) + foot;
 }
 
 function renderSongs() {
@@ -2046,9 +2281,48 @@ function renderSongs() {
   $("songList").innerHTML = list.map((s) => `<div class="sgrow" data-title="${esc(s.title)}">
       <div><b>${esc(s.title)}${s.local && s.local.length ? ` <span class="tag ok" title="Already in your library">in library</span>` : ""}</b><small>${[s.listens ? `${fmtCount(s.listens)} plays` : "", s.year, fmtDur(s.length),
         s.versions > 1 ? `${s.versions} versions` : ""].filter(Boolean).join(" · ")}</small></div>
-      <span class="chev">⌕</span></div>`).join("") || `<div class="empty">No songs match.</div>`;
+      ${qaddBtn(s.title)}</div>`).join("") || `<div class="empty">No songs match.</div>`;
 }
 $("songFilter").addEventListener("input", renderSongs);
+
+// "+" on a song: add it in one tap. A ready copy in the library is used first,
+// otherwise the top YouTube result for "song singer". Tapping the song itself
+// still shows all the videos to pick from.
+const sgAdded = new Set();
+const sgAddKey = (t) => `${sgSongs.singer && (sgSongs.singer.mbid || sgSongs.singer.name)}|${t}`;
+const qaddBtn = (t) => sgAdded.has(sgAddKey(t)) ? `<button class="qadd done" type="button" disabled aria-label="Added">✓</button>`
+  : `<button class="qadd" type="button" data-qadd="${esc(t)}" aria-label="Add ${esc(t)}" title="Add to the playlist">+</button>`;
+async function quickAdd(btn) {
+  if (isRemote && !myName) { openNameSheet(); return; }
+  const x = sgSongs.singer, title = btn.dataset.qadd;
+  const who = x.deezerOnly && sgSongs.top && sgSongs.top.artist ? sgSongs.top.artist.name : x.zh || x.name;
+  const q = `${title} ${who}`.trim();
+  const list = (sgSongs.sort === "top" && sgSongs.top && sgSongs.top.songs) || sgSongs.songs;
+  const song = list.find((s) => s.title === title);
+  btn.disabled = true; btn.textContent = "…";
+  try {
+    let vid = ((song && song.local) || []).find((l) => l.ready)?.video_id;
+    if (!vid) {
+      const r = await fetch(`/api/search?q=${encodeURIComponent(q + MV_WORDS)}&limit=5`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || "YouTube search failed");
+      if (!d.length) throw new Error(`No video found for “${q}”. Tap the song to search.`);
+      vid = d[0].video_id;
+    }
+    const r = await fetch("/api/queue", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: `https://www.youtube.com/watch?v=${vid}`, singer: isRemote ? myName : $("singer").value,
+                             language: $("lang").value || null, lyrics_query: q }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "Could not add the song");
+    sgAdded.add(sgAddKey(title));
+    btn.className = "qadd done"; btn.textContent = "✓"; btn.removeAttribute("data-qadd");
+    toast(`Added ${d.job && d.job.title ? d.job.title : title}`);
+    poll();
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "+";
+    toast(err.message, true);
+  }
+}
 $("songSort").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-s]"); if (!b) return;
   sgSongs.sort = b.dataset.s;
@@ -2059,6 +2333,7 @@ $("sgBack").onclick = () => {
   $("singerSongsView").classList.add("hidden");
   $("singerListView").classList.remove("hidden");
   renderSingers();
+  if (sg.backTo != null) { if (isRemote) window.scrollTo(0, sg.backTo); else $("sgList").scrollTop = sg.backTo; }
 };
 $("sgRefresh").onclick = () => openSinger(sgSongs.singer, true);
 // Tap a song: search YouTube for "song singer" on the Playlist tab. The same
@@ -2066,6 +2341,9 @@ $("sgRefresh").onclick = () => openSinger(sgSongs.singer, true);
 $("songList").addEventListener("click", (e) => {
   const ab = e.target.closest("button[data-aid]");
   if (ab) { loadTop(ab.dataset.aid); return; }
+  const qb = e.target.closest("button[data-qadd]");
+  if (qb) { quickAdd(qb); return; }
+  if (e.target.closest(".qadd")) return;
   if (e.target.id === "songYt" && sgSongs.singer) {
     const q = sgSongs.singer.zh || sgSongs.singer.name;
     showPlaylistTab(); $("url").value = q; updateSubmitLabel(); searchSongs(q);
@@ -2079,7 +2357,7 @@ $("songList").addEventListener("click", (e) => {
   const song = (top || sgSongs.songs).find((s) => s.title === row.dataset.title);
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
-  searchSongs(q, (song && song.local) || []);
+  searchSongs(q, (song && song.local) || [], MV_WORDS);
 });
 
 // ---------------- Hits: Hong Kong / Taiwan / US / UK songs by year ----------------
@@ -2156,7 +2434,7 @@ $("hitList").addEventListener("click", (e) => {
   const q = hitQuery(row.dataset.t, row.dataset.s);
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
-  searchSongs(q);
+  searchSongs(q, [], MV_WORDS);
 });
 
 // ---------------- lyrics editor ----------------

@@ -98,7 +98,7 @@ def _get(path: str, params: dict, tries: int = 4) -> dict:
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            if e.code in (429, 503) and attempt < tries - 1:     # too fast / busy: back off
+            if e.code in (429, 500, 502, 503, 504) and attempt < tries - 1:   # too fast / busy / server hiccup: back off
                 time.sleep(2 + 3 * attempt)
                 continue
             raise
@@ -129,9 +129,16 @@ def _names(a: dict) -> tuple[str, str]:
     return zh, en
 
 
+# Gender of each artist seen while downloading (MusicBrainz: Male, Female,
+# Non-binary, Other, or none; groups have none), saved by _update.
+_genders: dict[str, str] = {}
+
+
 def _singer_row(a: dict, region: str) -> tuple | None:
     if a.get("type") not in KEEP_TYPES:
         return None
+    if a.get("id"):
+        _genders[a["id"]] = (a.get("gender") or "").lower()
     zh, en = _names(a)
     aliases = [al.get("name", "") for al in (a.get("aliases") or [])]
     # A rough "how well known" score: well-known artists have more aliases and tags.
@@ -162,6 +169,10 @@ def _db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS added (mbid TEXT PRIMARY KEY, row TEXT);  -- singers added by hand (kept through updates)
         CREATE TABLE IF NOT EXISTS lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, created REAL);
         CREATE TABLE IF NOT EXISTS list_members (list_id INTEGER, singer TEXT, added REAL, PRIMARY KEY (list_id, singer));
+        CREATE TABLE IF NOT EXISTS genders (mbid TEXT PRIMARY KEY, gender TEXT);  -- male / female / ... (people only)
+        -- for the A-Z list: the letter a singer is filed under and the key they sort by
+        CREATE TABLE IF NOT EXISTS sortkeys (mbid TEXT PRIMARY KEY, letter TEXT, skey TEXT);
+        CREATE INDEX IF NOT EXISTS sortkeys_letter ON sortkeys(letter, skey);
     """)
     try:                                   # added later: plays per song
         con.execute("ALTER TABLE songs ADD COLUMN listens INTEGER")
@@ -177,44 +188,178 @@ def _meta(con, k, v=None):
     con.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (k, str(v)))
 
 
+# ----------------------------------------------------------------- A-Z (letter and sort key)
+# A singer is filed under the first letter of their MusicBrainz sort name when
+# it is in Latin letters ("Chan, Eason" -> C), which is how people know most
+# singers. Without one, the first character of the Chinese name is read out:
+# Hong Kong and Macau singers by their Cantonese surname as spelled in Hong
+# Kong (黃 Wong, 張 Cheung), everyone else in pinyin (黃 Huang, 張 Zhang).
+# Bands go under their first word without "The". Anything else goes under #.
+SORTKEYS_VERSION = "2"
+HK_SURNAMES = {
+    "司徒": "Szeto", "歐陽": "Au-Yeung", "上官": "Sheung-Kwun", "諸葛": "Chu-Kot", "司馬": "Sze-Ma",
+    "陳": "Chan", "黃": "Wong", "王": "Wong", "李": "Lee", "張": "Cheung", "梁": "Leung", "林": "Lam", "劉": "Lau",
+    "吳": "Ng", "伍": "Ng", "何": "Ho", "鄭": "Cheng", "楊": "Yeung", "周": "Chow", "謝": "Tse", "曾": "Tsang",
+    "蔡": "Choi", "許": "Hui", "郭": "Kwok", "羅": "Law", "鄧": "Tang", "馮": "Fung", "葉": "Yip", "蘇": "So",
+    "潘": "Poon", "朱": "Chu", "盧": "Lo", "馬": "Ma", "麥": "Mak", "余": "Yu", "俞": "Yu", "胡": "Wu", "莫": "Mok",
+    "彭": "Pang", "袁": "Yuen", "江": "Kong", "方": "Fong", "古": "Ku", "譚": "Tam", "杜": "To", "容": "Yung",
+    "衛": "Wai", "韋": "Wai", "薛": "Sit", "姜": "Keung", "黎": "Lai", "賴": "Lai", "梅": "Mui", "蕭": "Siu",
+    "關": "Kwan", "侯": "Hau", "傅": "Fu", "甘": "Kam", "金": "Kam", "鍾": "Chung", "鐘": "Chung", "鄺": "Kwong",
+    "歐": "Au", "區": "Au", "孫": "Suen", "徐": "Tsui", "沈": "Shum", "洪": "Hung", "湯": "Tong", "唐": "Tong",
+    "范": "Fan", "石": "Shek", "姚": "Yiu", "廖": "Liu", "魏": "Ngai", "邱": "Yau", "丘": "Yau", "岑": "Sham",
+    "鄒": "Chau", "雷": "Lui", "呂": "Lui", "溫": "Wan", "尹": "Wan", "嚴": "Yim", "龔": "Kung", "宋": "Sung",
+    "顏": "Ngan", "童": "Tung", "卓": "Cheuk", "鮑": "Pau", "包": "Pau", "柯": "Or", "葛": "Kot", "翁": "Yung",
+    "文": "Man", "戴": "Tai", "田": "Tin", "程": "Ching", "植": "Chik", "鄔": "Woo", "史": "Sze", "施": "Sze",
+    "游": "Yau", "尤": "Yau", "邵": "Shiu", "孔": "Hung", "陸": "Luk", "高": "Ko", "夏": "Ha", "邢": "Ying",
+    "汪": "Wong", "萬": "Man", "向": "Heung", "聶": "Nip", "賀": "Ho", "藍": "Lam", "白": "Pak",
+    "倪": "Ngai", "危": "Ngai", "簡": "Kan", "祝": "Chuk", "冼": "Sin", "車": "Che", "樊": "Fan", "封": "Fung",
+}
+# Surnames read differently from the same character in other words (pinyin)
+PINYIN_SURNAMES = {"曾": "zeng", "單": "shan", "解": "xie", "仇": "qiu", "區": "ou", "查": "zha", "樂": "yue",
+                   "尉": "yu", "繆": "miao", "朴": "piao", "覃": "qin", "沈": "shen", "黑": "he", "盛": "sheng", "華": "hua"}
+_JP_INITIAL = {"b": "P", "d": "T", "g": "K", "z": "C", "c": "C", "j": "Y"}   # Jyutping -> Hong Kong spelling
+
+
+def _jyutping(text: str) -> list[str]:
+    try:
+        import ToJyutping
+        return [j.split()[0] if j else "" for _, j in ToJyutping.get_jyutping_list(text)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _pinyin(text: str) -> list[str]:
+    try:
+        from pypinyin import lazy_pinyin
+        return lazy_pinyin(text)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _hk_spelling(jp: str) -> str:
+    jp = re.sub(r"\d", "", jp or "")
+    if not jp:
+        return ""
+    return (_JP_INITIAL.get(jp[0], jp[0].upper()) + jp[1:]) if jp[:2] != "gw" else "Kw" + jp[2:]
+
+
+def sort_key(name: str, sort_name: str, zh: str, en: str, region: str, typ: str) -> tuple[str, str]:
+    """(letter, sort key) of one singer, see above."""
+    for latin in (sort_name, en if typ not in ("Person", "") else ""):
+        latin = re.sub(r"^(the|a)\s+", "", (latin or "").strip(), flags=re.I)
+        if latin and not _CJK.search(latin) and re.match(r"[A-Za-z]", latin):
+            return latin[0].upper(), re.sub(r"\s*,\s*", " ", latin.lower())
+    cjk = next((x for x in (zh, name, sort_name) if x and _CJK.search(x)), "")
+    if cjk:
+        cjk = _trad(cjk.strip())
+        if region in ("HK", "MO"):
+            sur = next((s for s in HK_SURNAMES if cjk.startswith(s)), "")
+            rest = [_hk_spelling(j) for j in _jyutping(cjk[len(sur):])]
+            words = ([HK_SURNAMES[sur]] if sur else []) + rest
+        else:
+            words = _pinyin(cjk) or [_hk_spelling(j) for j in _jyutping(cjk)]
+            if words and cjk[0] in PINYIN_SURNAMES:
+                words[0] = PINYIN_SURNAMES[cjk[0]]
+        words = [w for w in words if w and re.match(r"[A-Za-z]", w)]
+        if words:
+            return words[0][0].upper(), " ".join(words).lower() + " " + cjk
+    other = (name or zh or en or "").strip()
+    if re.match(r"[A-Za-z]", other):
+        return other[0].upper(), other.lower()
+    return "#", other.lower()
+
+
+def _fill_sortkeys(con) -> None:
+    """Give every stored singer a letter and sort key (only those still missing)."""
+    if _meta(con, "sortkeys_v") != SORTKEYS_VERSION:
+        con.execute("DELETE FROM sortkeys")
+        _meta(con, "sortkeys_v", SORTKEYS_VERSION)
+    rows = con.execute("SELECT s.mbid, s.name, s.sort_name, s.zh, s.en, s.region, s.type FROM singers s "
+                       "LEFT JOIN sortkeys k ON k.mbid = s.mbid WHERE k.mbid IS NULL").fetchall()
+    if rows:
+        con.executemany("INSERT OR REPLACE INTO sortkeys VALUES (?, ?, ?)",
+                        [(r["mbid"], *sort_key(r["name"], r["sort_name"], r["zh"], r["en"], r["region"], r["type"]))
+                         for r in rows])
+    con.commit()
+
+
 # ----------------------------------------------------------------- public: read
-def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list_id: int | None = None) -> dict:
+KINDS = {"male": "s.type = 'Person' AND g.gender = 'male'",
+         "female": "s.type = 'Person' AND g.gender = 'female'",
+         "band": "s.type IN ('Group', 'Choir')"}
+
+
+def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60, list_id: int | None = None,
+                 sort: str = "popular", letter: str = "", kind: str = "", hide_empty: bool = False) -> dict:
+    """sort="name": A-Z by sort key, with "letters" (how many singers under each
+    letter); letter= then gives just that letter. A search always puts the best
+    matches first."""
     with _db_lock:
         con = _db()
+        _fill_sortkeys(con)
         where, args = [], []
         if list_id is not None:                 # a singer list made by the user
             where.append("s.mbid IN (SELECT singer FROM list_members WHERE list_id = ?)")
             args.append(list_id)
-        if region in REGIONS:
-            where.append("s.region = ?")
-            args.append(region)
+        if hide_empty:
+            # leave out singers nobody listens to on ListenBrainz (almost always no
+            # songs either), and singers whose song list was fetched and is empty
+            where.append("COALESCE(p.listeners, 0) > 0 AND NOT (f.at IS NOT NULL AND "
+                         "NOT EXISTS (SELECT 1 FROM songs WHERE singer = s.mbid))")
+        if kind in KINDS:                       # male / female singers, or bands
+            where.append(KINDS[kind])
+        regs = [r for r in region.split(",") if r in REGIONS]    # one region, or several: "TW,MO,SG,MY"
+        if regs:
+            where.append(f"s.region IN ({','.join('?' * len(regs))})")
+            args += regs
         k = search_key(q)
         order_args = []
         match = ""
         if k:
-            where.append("s.keys LIKE ?")
-            args.append(f"%{k}%")
+            # names, aliases, and the romanised name (e.g. "huang" or "wong" for 黃)
+            where.append("(s.keys LIKE ? OR REPLACE(k.skey, ' ', '') LIKE ?)")
+            args += [f"%{k}%", f"%{k}%"]
             # Best matches first: a whole name or alias equal to the search,
             # then one starting with it, then anything containing it.
             match = ("CASE WHEN ' ' || s.keys || ' ' LIKE ? THEN 0 "
                      "WHEN ' ' || s.keys LIKE ? THEN 1 ELSE 2 END, ")
             order_args = [f"% {k} %", f"% {k}%"]
+        base = ("FROM singers s LEFT JOIN sortkeys k ON k.mbid = s.mbid LEFT JOIN genders g ON g.mbid = s.mbid "
+                "LEFT JOIN fetched f ON f.singer = s.mbid LEFT JOIN popularity p ON p.mbid = s.mbid")
+        letters = None
+        if sort == "name":
+            w0 = ("WHERE " + " AND ".join(where)) if where else ""
+            letters = {r[0] or "#": r[1] for r in con.execute(
+                f"SELECT k.letter, COUNT(*) {base} {w0} GROUP BY k.letter ORDER BY k.letter", args)}
+            if letter:
+                where.append("COALESCE(k.letter, '#') = ?")
+                args.append(letter[:1].upper())
         w = ("WHERE " + " AND ".join(where)) if where else ""
-        total = con.execute(f"SELECT COUNT(*) FROM singers s {w}", args).fetchone()[0]
+        total = con.execute(f"SELECT COUNT(*) {base} {w}", args).fetchone()[0]
+        # A-Z: one letter is shown most-listened first (the song count is only
+        # known for singers opened before); the whole list is by name.
+        order = (f"{match}COALESCE(p.listeners, -1) DESC, COALESCE(p.listens, -1) DESC, k.skey"
+                 if sort == "name" and letter else
+                 f"{match}k.skey, s.name" if sort == "name" else
+                 f"{match}COALESCE(p.listeners, -1) DESC, COALESCE(p.listens, -1) DESC, s.fame DESC, s.sort_name")
         rows = con.execute(
-            f"""SELECT s.*, f.at AS fetched_at, p.listeners, p.listens,
+            f"""SELECT s.*, k.letter, f.at AS fetched_at, p.listeners, p.listens,
                        (SELECT COUNT(*) FROM songs WHERE singer = s.mbid) AS songs
-                FROM singers s LEFT JOIN fetched f ON f.singer = s.mbid LEFT JOIN popularity p ON p.mbid = s.mbid {w}
-                ORDER BY {match}COALESCE(p.listeners, -1) DESC, COALESCE(p.listens, -1) DESC, s.fame DESC, s.sort_name
+                {base} {w}
+                ORDER BY {order}
                 LIMIT ? OFFSET ?""",
-            [*args, *order_args, max(1, min(limit, 200)), max(0, offset)]).fetchall()
+            [*args, *order_args, max(1, min(limit, 500)), max(0, offset)]).fetchall()
         updated = _meta(con, "singers_updated")
+        has_genders = con.execute("SELECT 1 FROM genders WHERE gender != '' LIMIT 1").fetchone() is not None
         con.close()
-    return {"total": total, "updated": float(updated) if updated else None,
-            "items": [{"mbid": r["mbid"], "name": r["name"], "zh": r["zh"], "en": r["en"], "region": r["region"],
-                       "type": r["type"], "disambiguation": r["disambiguation"],
-                       "listeners": r["listeners"],
-                       "songs": r["songs"] if r["fetched_at"] else None} for r in rows]}
+    out = {"has_genders": has_genders,"total": total, "updated": float(updated) if updated else None,
+           "items": [{"mbid": r["mbid"], "name": r["name"], "zh": r["zh"], "en": r["en"], "region": r["region"],
+                      "type": r["type"], "disambiguation": r["disambiguation"], "letter": r["letter"] or "#",
+                      "listeners": r["listeners"],
+                      "songs": r["songs"] if r["fetched_at"] else None} for r in rows]}
+    if letters is not None:
+        out["letters"] = letters
+    return out
 
 
 def get_singer(mbid: str) -> dict | None:
@@ -364,6 +509,7 @@ def add_singer(mbid: str) -> dict:
     with _db_lock:
         con = _db()
         con.execute("INSERT OR REPLACE INTO singers VALUES (?,?,?,?,?,?,?,?,?,?)", row)
+        con.execute("INSERT OR REPLACE INTO genders VALUES (?, ?)", (mbid, (a.get("gender") or "").lower()))
         con.execute("INSERT OR REPLACE INTO added VALUES (?, ?)", (mbid, json.dumps(row, ensure_ascii=False)))
         con.commit()
         con.close()
@@ -560,9 +706,12 @@ def start_update() -> bool:
 
 def _update():
     try:
+        _genders.clear()
         rows = _download_singers()
         with _db_lock:
             con = _db()
+            con.executemany("INSERT OR REPLACE INTO genders VALUES (?, ?)",
+                            [(r[0], _genders.get(r[0], "")) for r in rows])
             con.execute("DELETE FROM singers")
             con.executemany("INSERT OR REPLACE INTO singers VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
             # singers added by hand from an online search stay in the list
@@ -607,7 +756,10 @@ def _download_singers() -> list[tuple]:
         out = []
         for i, (zh, en, reg) in enumerate(fake):
             time.sleep(0.15)
-            a = {"id": f"00000000-0000-0000-0000-{i:012d}", "name": zh, "sort-name": en, "type": "Person",
+            sort = zh if reg == "CN" else ", ".join(en.rsplit(" ", 1)[::-1]) if " " in en else en   # "Chan, Eason", as MusicBrainz has it
+            group = en in ("Mayday",)
+            a = {"id": f"00000000-0000-0000-0000-{i:012d}", "name": zh, "sort-name": sort, "type": "Group" if group else "Person",
+                 "gender": None if group else "Female" if en in ("Joey Yung", "G.E.M.", "Faye Wong", "Jolin Tsai", "Anita Mui") else "Male",
                  "aliases": [{"name": en, "locale": "en", "primary": True}], "tags": [{"count": 12 - i}]}
             out.append(_singer_row(a, reg))
             status.update(done=i + 1, message=f"{zh}…")
@@ -619,12 +771,35 @@ def _download_singers() -> list[tuple]:
     # cities. The search is kept as an extra pass for anything missed.
     out, seen = [], set()
 
+    # MusicBrainz lists an artist under an area when it is their area, *or*
+    # where they were born or died. So a mainland singer born in Hong Kong
+    # came back with Hong Kong. The artist's own area (or country) decides
+    # the region when it belongs to one of the regions.
+    region_areas: dict[str, list[str]] = {}
+    area_region: dict[str, str] = {}
+    for code, label in REGIONS.items():
+        status.update(message=f"Listing the areas of {label}…")
+        try:
+            region_areas[code] = _region_areas(code)
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not list the areas of %s (%s); using search only", label, e)
+            region_areas[code] = []
+        for area in region_areas[code]:
+            area_region.setdefault(area, code)
+
+    def own_region(a, code):
+        if a.get("country") in REGIONS:
+            return a["country"]
+        own = (a.get("area") or {}).get("id")
+        return area_region.get(own, code)
+
     def add(artists, code):
         n = 0
         for a in artists:
             if a.get("id") and a["id"] not in seen:
-                row = _singer_row(a, code)
-                if row and code in CHINESE_NAME_ONLY and not row[3]:
+                code_a = own_region(a, code)
+                row = _singer_row(a, code_a)
+                if row and code_a in CHINESE_NAME_ONLY and not row[3]:
                     continue                    # no Chinese name: not a Chinese singer
                 if row:
                     seen.add(a["id"])
@@ -632,17 +807,20 @@ def _download_singers() -> list[tuple]:
                     n += 1
         return n
 
+    skipped: list[str] = []
     for code, label in REGIONS.items():
-        try:
-            areas = _region_areas(code)
-        except Exception as e:  # noqa: BLE001
-            log.warning("could not list the areas of %s (%s); using search only", label, e)
-            areas = []
+        areas = region_areas[code]
         status.update(total=status["total"] + len(areas) + 1)
         for k, area in enumerate(areas):
             offset, count = 0, None
             while count is None or offset < count:
-                d = _get("artist", {"area": area, "limit": 100, "offset": offset, "inc": "aliases+tags"})
+                try:
+                    d = _get("artist", {"area": area, "limit": 100, "offset": offset, "inc": "aliases+tags"})
+                except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+                    # one area failing (MusicBrainz sometimes answers 500) shouldn't lose the whole update
+                    log.warning("skipping the rest of area %s of %s at %d: %s", area, label, offset, e)
+                    skipped.append(area)
+                    break
                 count = d.get("artist-count", 0)
                 batch = d.get("artists") or []
                 if not batch:
@@ -666,6 +844,8 @@ def _download_singers() -> list[tuple]:
             add(batch, code)
             offset += len(batch)
         status.update(done=status["done"] + 1, message=f"{label}: done, {len(out)} singers so far")
+    if skipped:
+        log.warning("%d areas were skipped after MusicBrainz errors; run Update list again later to get them", len(skipped))
     return out
 
 
@@ -686,7 +866,12 @@ def _region_areas(code: str) -> list[str]:
         for area in level:
             if len(found) >= MAX_AREAS:
                 break
-            for child in _child_areas(area):
+            try:
+                children = _child_areas(area)
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+                log.warning("could not list the parts of area %s: %s", area, e)
+                continue
+            for child in children:
                 if child not in found:
                     found.append(child)
                     nxt.append(child)

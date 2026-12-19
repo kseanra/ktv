@@ -288,3 +288,37 @@ line came out B. Wrong ones can be fixed in *Singer tags*.
   search also offers "★ Top songs of …" for any singer, Chinese list or not.
   Bracketed extras ("(Live)", "(from …)") are dropped from titles so the
   YouTube search stays clean. Answers are cached in memory for 12 hours.
+
+## 2026-12-19 · Singers list: A–Z by surname, with a letter index
+
+Ken picked "contacts list" (option A of three mockups), with the region chips
+kept in view and search moved into the Options menu (with the singer lists
+and Update list). The phone list now:
+
+* sorts singers by name, grouped by the first letter of the surname, with an
+  A–Z index on the right (tap or slide a finger down it);
+* shows only the name and the listener count on each row;
+* puts a **+** on every song of a singer: one tap adds it (a ready copy from
+  the library first, otherwise the top YouTube result for "song singer").
+  Tapping the song itself still lists the videos to pick from.
+
+Which letter: the MusicBrainz sort name when it is in Latin letters
+("Chan, Eason" → C), since that is how people know most singers. Without one,
+Hong Kong and Macau singers go by their Cantonese surname as spelled in Hong
+Kong (a table of common surnames, then Jyutping mapped to Hong Kong spelling:
+黃 Wong, 張 Cheung), everyone else by pinyin (pypinyin; 黃 Huang). Bands go
+under their first word without "The"; anything else under #. Stored in a
+`sortkeys` table, filled in for any singer missing one (bump
+SORTKEYS_VERSION to redo them all). Search also matches the romanised name.
+
+The list can hold thousands of singers, so the server sends how many each
+letter has, and each letter's singers load as they scroll into view (100 at a
+time). A search still shows the best matches first.
+
+Later the same day (Ken): the first chip is All / Male / Female / Band
+(gender saved from MusicBrainz on Update list; bands from the artist type),
+labels are English only, and the A–Z list leaves out singers nobody listens
+to on ListenBrainz or whose fetched song list is empty (a search still finds
+them, and a user's own list shows everyone in it). More singers load as the
+list scrolls, with no "Show more" button. Within each letter, singers are
+shown most-listened first (song counts are only known for singers opened before).
