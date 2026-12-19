@@ -999,7 +999,10 @@ const fmtViews = (n) => !n ? "" : n >= 1e9 ? (n / 1e9).toFixed(1) + "B views" : 
 // local: songs already in the library that match (from the Singers tab);
 // shown above the YouTube results, ready to add straight away.
 let resultsLocal = [];
-async function searchSongs(q, local = []) {
+// A song picked from Singers or Hits is searched with these words added, so the
+// singer's official music video comes up first (the lyrics still use the plain name).
+const MV_WORDS = " official MV";
+async function searchSongs(q, local = [], extra = "") {
   const seq = ++searchSeq;
   resultsQuery = q; results = []; resultsLocal = local || [];
   $("searchResults").classList.remove("hidden"); document.body.classList.add("sheet-open");
@@ -1009,7 +1012,7 @@ async function searchSongs(q, local = []) {
   $("addSubmit").disabled = true;
   if (isRemote) $("url").blur();           // hide the phone keyboard so results show
   try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q + extra)}`);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.detail || "Search failed");
     if (seq !== searchSeq) return;           // a newer search has started
@@ -2300,7 +2303,7 @@ async function quickAdd(btn) {
   try {
     let vid = ((song && song.local) || []).find((l) => l.ready)?.video_id;
     if (!vid) {
-      const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=5`);
+      const r = await fetch(`/api/search?q=${encodeURIComponent(q + MV_WORDS)}&limit=5`);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || "YouTube search failed");
       if (!d.length) throw new Error(`No video found for “${q}”. Tap the song to search.`);
@@ -2354,7 +2357,7 @@ $("songList").addEventListener("click", (e) => {
   const song = (top || sgSongs.songs).find((s) => s.title === row.dataset.title);
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
-  searchSongs(q, (song && song.local) || []);
+  searchSongs(q, (song && song.local) || [], MV_WORDS);
 });
 
 // ---------------- Hits: Hong Kong / Taiwan / US / UK songs by year ----------------
@@ -2431,7 +2434,7 @@ $("hitList").addEventListener("click", (e) => {
   const q = hitQuery(row.dataset.t, row.dataset.s);
   showPlaylistTab();
   $("url").value = q; updateSubmitLabel();
-  searchSongs(q);
+  searchSongs(q, [], MV_WORDS);
 });
 
 // ---------------- lyrics editor ----------------
