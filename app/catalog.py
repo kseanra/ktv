@@ -187,7 +187,7 @@ def _meta(con, k, v=None):
 # Hong Kong and Macau singers by their Cantonese surname as spelled in Hong
 # Kong (黃 Wong, 張 Cheung), everyone else in pinyin (黃 Huang, 張 Zhang).
 # Bands go under their first word without "The". Anything else goes under #.
-SORTKEYS_VERSION = "1"
+SORTKEYS_VERSION = "2"
 HK_SURNAMES = {
     "司徒": "Szeto", "歐陽": "Au-Yeung", "上官": "Sheung-Kwun", "諸葛": "Chu-Kot", "司馬": "Sze-Ma",
     "陳": "Chan", "黃": "Wong", "王": "Wong", "李": "Lee", "張": "Cheung", "梁": "Leung", "林": "Lam", "劉": "Lau",
@@ -206,6 +206,9 @@ HK_SURNAMES = {
     "汪": "Wong", "萬": "Man", "向": "Heung", "聶": "Nip", "賀": "Ho", "藍": "Lam", "白": "Pak",
     "倪": "Ngai", "危": "Ngai", "簡": "Kan", "祝": "Chuk", "冼": "Sin", "車": "Che", "樊": "Fan", "封": "Fung",
 }
+# Surnames read differently from the same character in other words (pinyin)
+PINYIN_SURNAMES = {"曾": "zeng", "單": "shan", "解": "xie", "仇": "qiu", "區": "ou", "查": "zha", "樂": "yue",
+                   "尉": "yu", "繆": "miao", "朴": "piao", "覃": "qin", "沈": "shen", "黑": "he", "盛": "sheng", "華": "hua"}
 _JP_INITIAL = {"b": "P", "d": "T", "g": "K", "z": "C", "c": "C", "j": "Y"}   # Jyutping -> Hong Kong spelling
 
 
@@ -247,6 +250,8 @@ def sort_key(name: str, sort_name: str, zh: str, en: str, region: str, typ: str)
             words = ([HK_SURNAMES[sur]] if sur else []) + rest
         else:
             words = _pinyin(cjk) or [_hk_spelling(j) for j in _jyutping(cjk)]
+            if words and cjk[0] in PINYIN_SURNAMES:
+                words[0] = PINYIN_SURNAMES[cjk[0]]
         words = [w for w in words if w and re.match(r"[A-Za-z]", w)]
         if words:
             return words[0][0].upper(), " ".join(words).lower() + " " + cjk
@@ -283,9 +288,10 @@ def list_singers(q: str = "", region: str = "", offset: int = 0, limit: int = 60
         if list_id is not None:                 # a singer list made by the user
             where.append("s.mbid IN (SELECT singer FROM list_members WHERE list_id = ?)")
             args.append(list_id)
-        if region in REGIONS:
-            where.append("s.region = ?")
-            args.append(region)
+        regs = [r for r in region.split(",") if r in REGIONS]    # one region, or several: "TW,MO,SG,MY"
+        if regs:
+            where.append(f"s.region IN ({','.join('?' * len(regs))})")
+            args += regs
         k = search_key(q)
         order_args = []
         match = ""
