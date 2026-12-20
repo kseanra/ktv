@@ -2817,9 +2817,43 @@ function analyse(an, buf, sr) {
   return out;
 }
 
+// The pitch tracker sometimes catches a breath, a backing singer or an
+// instrument left in the vocals: short notes far above or below the tune.
+// They show as stray dots on the pitch lane and the singer can't hit them, so
+// drop them (or move them back an octave when that puts them on the tune).
+function cleanMelody(m, hop) {
+  const runs = [];
+  for (let t = 0; t < m.length;) {
+    if (m[t] <= 0) { t++; continue; }
+    let u = t; while (u < m.length && m[u] > 0) u++;
+    const p = Array.from(m.subarray(t, u)).sort((a, b) => a - b);
+    runs.push({ a: t, b: u, med: p[p.length >> 1] });
+    t = u;
+  }
+  const SHORT = Math.round(0.3 / hop), NEAR = Math.round(1.5 / hop), GAP = Math.round(0.25 / hop);
+  const drop = [];
+  runs.forEach((r, k) => {
+    if (r.b - r.a >= SHORT) return;
+    // The tune around it: the other notes within 1.5 s, weighted by length.
+    const ctx = [];
+    for (let j = k - 1; j >= 0 && runs[j].b > r.a - NEAR; j--) for (let i = runs[j].a; i < runs[j].b; i++) ctx.push(m[i]);
+    for (let j = k + 1; j < runs.length && runs[j].a < r.b + NEAR; j++) for (let i = runs[j].a; i < runs[j].b; i++) ctx.push(m[i]);
+    const prev = runs[k - 1], next = runs[k + 1];
+    const alone = (!prev || r.a - prev.b > GAP) && (!next || next.a - r.b > GAP);
+    if (ctx.length < r.b - r.a) { if (alone && r.b - r.a < SHORT / 2) drop.push(r); return; }
+    ctx.sort((a, b) => a - b);
+    const c = ctx[ctx.length >> 1], off = r.med - c;
+    if (Math.abs(off) <= 7) return;                                   // on the tune
+    const fold = -12 * Math.round(off / 12);
+    if (fold && Math.abs(off + fold) <= 4) { for (let i = r.a; i < r.b; i++) m[i] += fold; return; }
+    drop.push(r);
+  });
+  for (const r of drop) m.fill(0, r.a, r.b);
+  return m;
+}
 function prepMelody(d) {
-  const m = Float32Array.from(d.midi10, (v) => v / 10);
-  const v = Array.from(m).filter((x) => x > 0).sort((a, b) => a - b);
+  const m = cleanMelody(Float32Array.from(d.midi10, (v) => v / 10), d.hop || 0.02);
+  const v =Array.from(m).filter((x) => x > 0).sort((a, b) => a - b);
   let lo = v.length ? v[Math.floor(v.length * 0.05)] - 2 : 50, hi = v.length ? v[Math.floor(v.length * 0.95)] + 2 : 74;
   if (hi - lo < 12) { const c = (hi + lo) / 2; lo = c - 6; hi = c + 6; }
   return { hop: d.hop || 0.02, m, lo, hi, sungSec: v.length * (d.hop || 0.02) };
