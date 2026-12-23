@@ -56,6 +56,8 @@ player = {"mode": "inst", "show_lyrics": True, "fullscreen": False, "paused": Fa
           "last_score": None,       # {"title", "score", "grade", "singer"} of the last scored song
           "started": False,         # TV player started (Start on the TV, or from a phone)
           "sound_blocked": False,   # TV browser blocks sound until someone clicks on the TV
+          "key": 0,                 # key change of the song on the TV, in semitones; 0 again for each song
+          "key_ok": None,           # can the TV change the key? None = the TV hasn't said (its speed test)
           "restart": 0,             # counts restarts: the TV replays the song when it changes
           "rev": 0}   # mode: "inst" (backing) | "orig"
 
@@ -88,9 +90,22 @@ def _save_player_prefs():
 _load_player_prefs()
 
 
+MAX_KEY = 6                    # semitones up or down; further sounds unnatural
+_on_tv: dict | None = None     # the playlist entry that is playing now
+
+
 def reprioritize():
     """Position in the playlist = processing priority. The song playing now
-    (and the next one) are always processed first."""
+    (and the next one) are always processed first. Called after every change
+    to the playlist, so a new song on the TV is noticed here too: it starts in
+    its own key."""
+    global _on_tv
+    now = playlist[0] if playlist else None
+    if now is not _on_tv:              # the entry, not the video: a song can be queued twice in a row
+        _on_tv = now
+        if player["key"]:
+            player["key"] = 0
+            player["rev"] += 1
     for i, item in enumerate(playlist):
         manager.set_priority(item["video_id"], i)
 
@@ -269,6 +284,9 @@ class PlayerUpdate(BaseModel):
     score_note: str | None = None      # reported by the TV
     started: bool | None = None        # start the TV player (or, from the TV, reset on load)
     sound_blocked: bool | None = None  # reported by the TV
+    key: int | None = None             # key change of this song in semitones, -6 to 6
+    key_ok: bool | None = None         # reported by the TV: fast enough to change the key
+    key_note: str | None = None        # reported with key_ok, for the log
     restart: bool | None = None        # play the current song again from the start
 
 
@@ -367,6 +385,16 @@ def index():
     return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/keychange/{name}")
+def keychange_file(name: str):
+    """The key change's scripts. The type is set here because Windows can have
+    .js registered as plain text, and browsers refuse such a script."""
+    if name not in ("stretch.js", "shifter.js", "worklet.js"):
+        raise HTTPException(404)
+    return FileResponse(config.STATIC_DIR / "keychange" / name, media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
 @app.post("/api/queue")
 def add_to_playlist(body: AddSong):
     vid = extract_video_id(body.url)
@@ -454,6 +482,14 @@ def update_player(body: PlayerUpdate):
         player["started"] = body.started
     if body.sound_blocked is not None:
         player["sound_blocked"] = body.sound_blocked
+    if body.key_ok is not None:
+        if body.key_ok != player["key_ok"]:
+            log.info("key change %s on this TV: %s", "works" if body.key_ok else "is turned OFF", (body.key_note or "")[:200])
+        player["key_ok"] = body.key_ok
+    if body.key is not None:
+        player["key"] = min(MAX_KEY, max(-MAX_KEY, body.key))
+    if not player["key_ok"]:
+        player["key"] = 0
     if body.restart:
         player["restart"] += 1
         player["paused"] = False

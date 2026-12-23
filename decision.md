@@ -322,3 +322,20 @@ to on ListenBrainz or whose fetched song list is empty (a search still finds
 them, and a user's own list shows everyone in it). More singers load as the
 list scrolls, with no "Show more" button. Within each letter, singers are
 shown most-listened first (song counts are only known for singers opened before).
+
+## 2026-12-23 · Key change, live on the TV
+
+- Shifted live in the TV's browser (AudioWorklet), not by making shifted files:
+  no waiting, works for every song already in the library.
+- Signalsmith Stretch (MIT, WebAssembly, 110 KB, bundled in
+  `static/keychange`): made for whole songs, and cheap (about 2-3% of a 2.1 GHz
+  server core). Work is spread evenly over the audio blocks for old computers.
+- The shifter holds the sound back 0.15 s, so the backing track runs that much
+  ahead of the video. With Original the video's own sound can't, so the
+  lyrics are shown 0.15 s later instead. The sound dips for about 0.2 s when the
+  key first leaves or returns to 0. At 0 the shifter is out of the way.
+- Ken asked to turn it off on old computers. Browsers don't reveal the
+  processor, so the TV page times the real shifting code when it opens (limit:
+  15% of one core), and also watches the audio clock while a key is on.
+- Score: the singer's pitch is moved back by the key and compared with the
+  original melody, so melody files and the pitch lane stay as they are.
