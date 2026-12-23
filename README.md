@@ -208,6 +208,19 @@ faster-whisper on GPU also needs the cuBLAS/cuDNN libraries; if it complains, ru
   TV the sound goes through Web Audio, so it also works when the TV page runs
   on an iPhone/iPad (which ignore a page's normal volume setting); browsers
   without Web Audio use the normal media volume.
+- **Key change** (♭ and ♯ on the phone's Remote tab): lowers or raises the song
+  on the TV by a semitone per tap, up to 6 each way, while it plays and
+  without changing its speed. Tap *Key +2* between the buttons to go back to the
+  original key; every new song starts in its own key. Nothing is prepared
+  again and the saved files don't change. The singing score follows the new key.
+  - The TV page shifts the sound live, so it first takes a short speed test
+    when it opens. On a computer that is too slow the buttons are hidden, and
+    they also go away if the sound starts breaking up while a key is on.
+    The server's log says which: `key change works on this TV: speed test: uses
+    2.3% of a processor core (limit 15%)`. Reload the TV page to test again.
+  - Like the score, it needs the TV page opened **on the PC running the app,
+    as `http://localhost:8000`** (browsers only allow live sound processing
+    there or on HTTPS).
 - **Singing score** (🎤 Score: on / off, on the TV bar and the phone
   Dashboard; Easy / Normal / Hard next to it). The TV page listens through the
   PC's microphone and compares the singer's pitch with the original singer's
@@ -384,7 +397,7 @@ switches back (Whisper's result is kept in `whisper.json`). Set
 |---|---|---|
 | POST | `/api/queue` | `{url, language?, singer?, skip_lyrics?, duet?, lyrics_query?, redo_lyrics?}` add to playlist (`url` may be a bare video ID) |
 | POST | `/api/next` | finish current song |
-| POST | `/api/player` | `{mode?: "inst"\|"orig", show_lyrics?, fullscreen?, paused?, lyrics_scale?, volume?: 0-100, muted?, scoring?, score_level?: "easy"\|"normal"\|"hard", started?}` TV audio mode / lyrics / fullscreen / pause / lyrics size / music volume / singing score |
+| POST | `/api/player` | `{mode?: "inst"\|"orig", show_lyrics?, fullscreen?, paused?, lyrics_scale?, volume?: 0-100, muted?, scoring?, score_level?: "easy"\|"normal"\|"hard", key?: -6 to 6, started?}` TV audio mode / lyrics / fullscreen / pause / lyrics size / music volume / singing score / key change in semitones |
 | POST | `/api/playlist/{i}/remove`, `/top` (play next), `/up` (one place up) | edit playlist (`?video_id=` guards against a changed list) |
 | GET | `/api/state` | playlist + queue status (the pages use this only when the live socket is down) |
 | WS | `/ws` | live updates: the same state, pushed whenever it changes (plus `ping` every 10 s when idle) |

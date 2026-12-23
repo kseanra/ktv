@@ -424,6 +424,13 @@
   .rm-pad .mid svg { width: 38%; height: 38%; }
   .rm-pad .mid.is-on { background: var(--sung); color: #1a1400; box-shadow: 0 6px 24px rgba(255, 207, 63, .3); }
   .rm-vol { text-align: center; font-size: 13px; color: var(--dim); margin-top: -6px; font-variant-numeric: tabular-nums; }
+  /* Key change: ♭ and ♯ sit in the free corners below the round pad. */
+  .rm-under { display: flex; align-items: flex-end; justify-content: center; }
+  .rm-under.haskey { justify-content: space-between; padding: 0 clamp(0px, 2vw, 8px); margin-top: calc(var(--b) * -.42); }
+  .rm-under.haskey .rm-vol { margin-top: 0; }
+  .rm-key { display: block; margin: 0 auto; padding: 2px 10px; border: 0; background: none; font-size: 13px; line-height: 1.3; color: var(--dim); }
+  .rm-key.on { color: var(--accent); font-weight: 700; }
+  .rm-key:disabled { opacity: 1; }
   .rm-row { display: flex; justify-content: center; gap: clamp(6px, 3vw, 14px); flex-wrap: wrap; }
   .nowcard .bdg { position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; line-height: 14px;
                   background: var(--panel); border: 1px solid var(--line2); color: var(--text); border-radius: 99px; padding: 0 5px; white-space: nowrap; }
@@ -575,7 +582,11 @@
         <button type="button" id="rmSkip" class="pk rt" aria-label="Skip to the next song" title="Skip to the next song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
         <button type="button" id="rmVolDown" class="pk dn" aria-label="Quieter" title="Quieter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 12h5"/></svg></button>
       </div>
-      <div class="rm-vol"><span id="rmVolPct">100%</span></div>
+      <div class="rm-under" id="rmUnder">
+        <button type="button" id="rmKeyDown" class="ib rd hidden" aria-label="Lower the key" title="Lower the key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v17c4.5-2.6 7-5.3 7-7.8 0-3.2-4.5-3.4-7-.4"/></svg></button>
+        <div class="rm-vol"><span id="rmVolPct">100%</span><button type="button" id="rmKey" class="rm-key hidden">Key 0</button></div>
+        <button type="button" id="rmKeyUp" class="ib rd hidden" aria-label="Raise the key" title="Raise the key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4.5v16M14.5 3.5v16M6 10l12-2.5M6 16.5L18 14"/></svg></button>
+      </div>
       <div class="rm-row">
         <button type="button" id="rmLyrics" class="ib rd" aria-label="Lyrics on the TV" title="Lyrics on the TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
         <button type="button" id="rmLyrSmaller" class="ib rd" aria-label="Smaller lyrics" title="Smaller lyrics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l5-13 5 13M5 14.5h6"/><path d="M16 12h5"/></svg></button>
@@ -1424,7 +1435,7 @@ function unlockSound() {
   if (isRemote || !soundBlocked) return;
   soundBlocked = false;
   applyMode(); updateSoundBanner();
-  if (loadedId && !video.paused) { inst.currentTime = video.currentTime; inst.play().catch(() => {}); }
+  if (loadedId && !video.paused) { inst.currentTime = instTime(); inst.play().catch(() => {}); }
   setPlayer({ sound_blocked: false });
 }
 // The score badge asked for a click ("Click the TV once to turn the microphone on"):
@@ -1535,13 +1546,16 @@ function applyPlayerState(ps) {
   volMuted = !!ps.muted;
   scoring = !!ps.scoring; if (ps.score_level) scoreLevel = ps.score_level;
   scoreNoteServer = ps.score_note || ""; lastScore = ps.last_score || null;
+  if (isRemote && keyOk && ps.key_ok === false) toast("The TV can't keep up with the key change, so it was turned off", true);
+  key = ps.key || 0; keyOk = !!ps.key_ok;
+  if (ps.key_ok == null) reportKeyTest();          // the server was restarted: tell it again
   serverStarted = !!ps.started; tvSoundBlocked = !!ps.sound_blocked;
   if (typeof ps.restart === "number") {
     if (restartSeen !== null && ps.restart !== restartSeen) restartSong();
     restartSeen = ps.restart;
   }
   if (!isRemote && tvReady && ps.started && !started) startPlayer(false);   // started from a phone
-  applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyScoring(); renderNowCard();
+  applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyKey(); applyScoring(); renderNowCard();
 }
 
 async function setPlayer(patch) {
@@ -1553,11 +1567,12 @@ async function setPlayer(patch) {
   if ("lyrics_scale" in patch) lyricsScale = patch.lyrics_scale;
   if ("volume" in patch) volume = patch.volume;
   if ("muted" in patch) volMuted = patch.muted;
+  if ("key" in patch) key = patch.key;
   if ("scoring" in patch) scoring = patch.scoring;
   if ("score_level" in patch) scoreLevel = patch.score_level;
   pendingChanges++;                          // ignore polls until the server replies
   // Runs inside the click handler, so on the TV a real fullscreen request is allowed.
-  applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyScoring(); renderNowCard();
+  applyMode(); updateLyricsButton(); applyFullscreen(); applyPaused(); applyLyricsSize(); applyVolume(); applyKey(); applyScoring(); renderNowCard();
   let ps = null;
   try {
     const r = await fetch("/api/player", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
@@ -1621,10 +1636,14 @@ async function buildAudioRoute() {
     audioCtx = ctx;
     // What the speakers play, for the singing score (to tell the music apart from the singer).
     musicTap = ctx.createAnalyser(); musicTap.fftSize = 2048;
+    // Both players -> music -> plain -> speakers. The key change adds a second way
+    // from music to the speakers, through the pitch shifter (see startShifter).
+    musicOut = ctx.createGain(); plainOut = ctx.createGain();
+    musicOut.connect(plainOut);
+    for (const to of [ctx.destination, musicTap]) plainOut.connect(to);
     gains = [video, inst].map((el) => {
       const g = ctx.createGain();
-      ctx.createMediaElementSource(el).connect(g).connect(ctx.destination);
-      g.connect(musicTap);
+      ctx.createMediaElementSource(el).connect(g).connect(musicOut);
       el.volume = 1;
       return g;
     });
@@ -1633,6 +1652,7 @@ async function buildAudioRoute() {
     gains = null;
   }
   applyVolume();
+  applyKey();
   if (audioCtx) applyScoring();
 }
 
@@ -1678,6 +1698,128 @@ $("rmVolDown").onclick = () => stepVolume(-10);
 $("rmVolUp").onclick = () => stepVolume(+10);
 $("volMute").onclick = $("rmVolMute").onclick = () => setPlayer({ muted: !volMuted });
 applyVolume();
+
+// ---------------- key change ----------------
+// Phones raise or lower the song on the TV by semitones while it plays; the
+// server sets it back to 0 for each new song. The TV shifts the sound live
+// (static/keychange), which needs some processor power, so a TV page first
+// takes a short speed test and the phones only get the buttons if it passes.
+// A test and not the processor's age: browsers don't tell which one it is.
+const MAX_KEY = 6;               // semitones, as on the server
+const KEY_MAX_LOAD = 0.15;       // share of one processor core the shifting may take
+let key = 0, keyOk = false;      // shared: semitones, and whether the TV can do it
+let keyTest = null;              // TV: {ok, note} once the speed test is done
+let musicOut = null, plainOut = null, shifter = null, shiftOut = null, shiftBusy = false;
+let shiftLat = 0;                // seconds the shifter holds the sound back
+let shifting = false;
+
+// The shifted sound comes out a little late, so the backing track runs ahead by as much.
+const instTime = () => video.currentTime + (shifting ? shiftLat : 0);
+// The video's own sound can't run ahead of the picture: with Original it is this much late.
+const soundLag = () => (shifting && mode === "orig" ? shiftLat : 0);
+
+async function testKeyChange() {
+  try {
+    if (!window.isSecureContext || !window.AudioWorkletNode) {
+      keyTest = { ok: false, note: window.isSecureContext ? "this browser is too old"
+        : "the TV page must be opened on this computer as http://localhost" + (location.port ? ":" + location.port : "") };
+    } else {
+      const { speedTest } = await import("/keychange/shifter.js");
+      const load = await speedTest(48000, KEY_MAX_LOAD / 3);
+      keyTest = { ok: load <= KEY_MAX_LOAD,
+                  note: `speed test: uses ${(load * 100).toFixed(1)}% of a processor core (limit ${KEY_MAX_LOAD * 100}%)` };
+    }
+  } catch (e) {
+    console.warn("key change:", e);
+    keyTest = { ok: false, note: "not supported by this browser: " + e };
+  }
+  reportKeyTest();
+}
+let keyReported = 0;
+function reportKeyTest() {
+  if (isRemote || !keyTest || Date.now() - keyReported < 2000) return;
+  keyReported = Date.now();
+  fetch("/api/player", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key_ok: keyTest.ok, key_note: keyTest.note }) }).catch(() => {});
+}
+function keyChangeFailed(note) {
+  console.warn("key change turned off:", note);
+  keyTest = { ok: false, note }; key = 0; keyOk = false; keyReported = 0;
+  reportKeyTest(); applyKey();
+}
+
+// Made at the first key change; does nothing (and costs nothing) while the key is 0.
+async function startShifter() {
+  if (shifter || shiftBusy || !gains) return;
+  shiftBusy = true;
+  try {
+    await audioCtx.audioWorklet.addModule("/keychange/worklet.js");
+    const node = new AudioWorkletNode(audioCtx, "key-change", { outputChannelCount: [2] });
+    shiftLat = await new Promise((ok, no) => {
+      node.port.onmessage = (e) => (e.data.error ? no(new Error(e.data.error)) : ok(e.data.latency));
+      node.onprocessorerror = () => no(new Error("audio processor stopped"));
+      setTimeout(() => no(new Error("audio processor didn't start")), 10000);
+    });
+    node.onprocessorerror = () => { shifter = null; keyChangeFailed("audio processor stopped"); };
+    shiftOut = audioCtx.createGain(); shiftOut.gain.value = 0;
+    musicOut.connect(node); node.connect(shiftOut);
+    for (const to of [audioCtx.destination, musicTap]) shiftOut.connect(to);
+    shifter = node;
+  } catch (e) { keyChangeFailed(String(e)); }
+  shiftBusy = false;
+  applyKey();
+}
+
+function applyKey() {
+  if (isRemote) { renderKey(); return; }
+  if (!gains) return;                              // applied once the sound route is made
+  if (key && !shifter) { if (keyOk) startShifter(); return; }
+  const on = !!key && !!shifter;
+  if (shifter) shifter.port.postMessage({ key });
+  if (on === shifting) return;
+  shifting = on;
+  const now = audioCtx.currentTime;
+  plainOut.gain.setTargetAtTime(on ? 0 : 1, now, 0.01);
+  shiftOut.gain.setTargetAtTime(on ? 1 : 0, now, 0.01);
+  if (inst.src) inst.currentTime = instTime();
+  if (on) watchSound();
+}
+
+// The speed test can pass on a computer that is then too busy with the video:
+// the sound breaks up and the audio clock falls behind. Then turn it off.
+let soundWatch = null;
+function watchSound() {
+  clearInterval(soundWatch);
+  const EVERY = 3000;
+  let t0 = performance.now(), a0 = audioCtx.currentTime, slow = 0;
+  soundWatch = setInterval(() => {
+    if (!shifting) { clearInterval(soundWatch); return; }
+    const t = performance.now(), a = audioCtx.currentTime, wall = (t - t0) / 1000, heard = a - a0;
+    t0 = t; a0 = a;
+    if (audioCtx.state !== "running" || wall > EVERY / 1000 * 1.5) { slow = 0; return; }   // paused, or the computer slept
+    slow = heard < wall * 0.95 ? slow + 1 : 0;
+    if (slow >= 2) keyChangeFailed(`the sound was breaking up (${Math.round(heard / wall * 100)}% of normal speed)`);
+  }, EVERY);
+}
+
+if (!isRemote) testKeyChange();
+
+// Phone: ♭ and ♯ with the key between them; tap the key to go back to the original.
+function renderKey() {
+  for (const id of ["rmKeyDown", "rmKeyUp", "rmKey"]) $(id).classList.toggle("hidden", !keyOk);
+  $("rmUnder").classList.toggle("haskey", keyOk);
+  const can = !!nowItem && !!nowItem.ready && serverStarted, txt = "Key " + (key > 0 ? "+" + key : key < 0 ? "−" + -key : "0");
+  $("rmKeyDown").disabled = !can || key <= -MAX_KEY;
+  $("rmKeyUp").disabled = !can || key >= MAX_KEY;
+  const k = $("rmKey");
+  k.textContent = txt; k.disabled = !can || !key;
+  k.classList.toggle("on", !!key);
+  setLabel(k, key ? txt + ", tap for the original key" : "Original key");
+}
+const stepKey = (d) => setPlayer({ key: Math.max(-MAX_KEY, Math.min(MAX_KEY, key + d)) });
+$("rmKeyDown").onclick = () => stepKey(-1);
+$("rmKeyUp").onclick = () => stepKey(+1);
+$("rmKey").onclick = () => setPlayer({ key: 0 });
 
 // Original = the video's own audio. Backing track = video muted + separated
 // instrumental played alongside, kept locked to the video's clock.
@@ -1733,7 +1875,7 @@ function renderNowCard() {
   setLabel($("rmPause"), paused ? "Resume" : "Pause");
   $("rmPause").classList.toggle("is-on", paused && !!nowItem);
   $("rmDot").className = "nc-dot" + (!nowItem ? "" : nowItem.ready && serverStarted && !paused ? " live" : " wait");
-  renderScoreInfo();
+  renderScoreInfo(); renderKey();
   if (!nowItem) {
     setTitle("Nothing playing");
     $("rmStatus").textContent = serverStarted ? "Add a song from Add songs." : "The TV player isn't started yet.";
@@ -2705,19 +2847,19 @@ let restartSeen = null;
 function restartSong() {
   if (isRemote || !loadedId) return;
   scoreSongChange(scoreCur);              // a fresh score for the new take
-  video.currentTime = 0; if (inst.src) inst.currentTime = 0;
+  video.currentTime = 0; if (inst.src) inst.currentTime = instTime();
   if (!paused) video.play().catch(() => {});
 }
 
-video.addEventListener("play", () => { inst.currentTime = video.currentTime; inst.play().catch(() => {}); });
+video.addEventListener("play", () => { inst.currentTime = instTime(); inst.play().catch(() => {}); });
 video.addEventListener("pause", () => { inst.pause(); });
-video.addEventListener("seeked", () => { inst.currentTime = video.currentTime; });
+video.addEventListener("seeked", () => { inst.currentTime = instTime(); });
 video.addEventListener("ratechange", () => { inst.playbackRate = video.playbackRate; });
 video.addEventListener("waiting", () => inst.pause());
-video.addEventListener("playing", () => { inst.currentTime = video.currentTime; inst.play().catch(() => {}); });
+video.addEventListener("playing", () => { inst.currentTime = instTime(); inst.play().catch(() => {}); });
 video.addEventListener("ended", () => { scoreFinish(true); if (!advancing) { advancing = true; post("/api/next"); } });
 setInterval(() => {   // drift correction
-  if (!video.paused && inst.src && Math.abs(inst.currentTime - video.currentTime) > 0.08) inst.currentTime = video.currentTime;
+  if (!video.paused && inst.src && Math.abs(inst.currentTime - instTime()) > 0.08) inst.currentTime = instTime();
 }, 500);
 
 // ---------------- pause (shared with phones) ----------------
@@ -2951,13 +3093,16 @@ function scoreStep() {
     if (m.rms < expected * 1.6) voice = false;                         // only the music
     else if (mu.f0 > 0 && mu.conf > 0.7 && fold(m.midi - mu.midi) < 0.6 && m.rms < expected * 3) voice = false;
   }
+  // With a key change the melody to sing has moved: move the singer back by as
+  // much and compare with the original melody (also what the pitch lane shows).
+  const sung = m.midi - (shifting ? key : 0);
   // Delay between the music playing and the mic hearing the singer (speakers, Bluetooth, mic):
   // found from which delay makes the singing match the melody best.
   if (voice) {
     for (let k = 0; k < 31; k++) {
       sc.votes[k] *= 0.999;
       const r = refAt(mel, t - k * 0.02);
-      if (r > 0 && fold(m.midi - r) < 0.5) sc.votes[k] += 1;
+      if (r > 0 && fold(sung - r) < 0.5) sc.votes[k] += 1;
     }
     if (++sc.nVotes >= 120 && sc.nVotes % 20 === 0) {
       let best = 0, bv = -1;
@@ -2974,12 +3119,12 @@ function scoreStep() {
     st.ref++; sc.refSec += TICK;
     if (voice) {
       st.sung++;
-      const err = refBest(mel, tr, L.win, m.midi);
+      const err = refBest(mel, tr, L.win, sung);
       credit = err <= L.tol ? 1 : err <= 2 * L.tol ? 0.5 : 0;
       st.hit += credit;
     }
   }
-  sc.trail.push({ tr, midi: voice ? m.midi : 0, ok: credit });
+  sc.trail.push({ tr, midi: voice ? sung : 0, ok: credit });
   while (sc.trail.length && sc.trail[0].tr < tr - 2.5) sc.trail.shift();
   // A lyric line just ended: show how it went.
   if (lyrics.length) {
@@ -3260,7 +3405,7 @@ function frame() {
   requestAnimationFrame(frame);
   drawLane();
   if (!lyrics.length || loadedId === null) { $("countdown").classList.add("hidden"); return; }
-  const t = video.currentTime - offset;
+  const t = video.currentTime - offset - soundLag();
   // Active line = the first line that hasn't finished yet.
   let idx = lyrics.findIndex((l) => l.end + 0.25 > t);
   if (idx === -1) idx = lyrics.length;
