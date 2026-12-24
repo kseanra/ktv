@@ -339,3 +339,15 @@ shown most-listened first (song counts are only known for singers opened before)
   15% of one core), and also watches the audio clock while a key is on.
 - Score: the singer's pitch is moved back by the key and compared with the
   original melody, so melody files and the pitch lane stay as they are.
+
+## 2026-12-24 · Pitch lane: one dash per word
+
+- The lane drew the raw pitch (50 values a second), so slides, vibrato and
+  breaths made many more pieces than lyric words. Now each word (one Chinese
+  character) is one dash at its main pitch, timed by the lyrics. It splits only
+  when the singer clearly holds two notes on it (Ken left this to us).
+- Made in the TV's browser from the saved melody and lyrics, so older songs
+  don't need preparing again. Songs without lyrics keep the raw melody.
+- Singing that no word covers stays visible as faint thin dashes, because it
+  still counts in the score.
+- The score is unchanged: it still compares with the raw melody.
