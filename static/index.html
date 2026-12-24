@@ -3302,7 +3302,114 @@ function updateScoreBadge() {
   }
 }
 
-// Live pitch lane: grey bars = the melody, dots = the singer (green on pitch).
+// Dashes on the pitch lane: one per sung word (one Chinese character, or one
+// English word), at the word's main pitch. A word is only split when the singer
+// clearly holds two notes on it. The raw melody has many more pieces (slides,
+// breaths, consonants) and is still what the score uses. Sung parts that no
+// lyric word covers (backing "oh / ah", lyrics the AI missed) become faint dashes.
+const DASH = {
+  hold: 0.25,      // s: a word is split only into notes held at least this long ...
+  steady: 0.7,     // ... (held = the pitch moves less than this many semitones) ...
+  step: 1.5,       // ... and at least this many semitones apart
+  gap: 0.1,        // s: shorter breaks in the voice don't end a held word
+  tail: 2.5,       // s: how long a held word may go on after its lyric timing ends
+  borrow: 0.5,     // s: a word with no clear pitch takes the nearest note this close
+  extra: 0.5,      // s: shortest sung part without lyrics that is shown
+  space: 0.04,     // s: space left between two words
+  min: 0.08,       // s: shortest dash
+};
+const UNIT = /[㐀-鿿豈-﫿぀-ヿ가-힯]|[^\s\p{P}\p{S}㐀-鿿豈-﫿぀-ヿ가-힯]+/gu;   // as in lyrics_sync.py: one sung unit
+const CJK_UNIT = /[㐀-鿿豈-﫿぀-ヿ가-힯]/;
+const median = (a) => Float32Array.from(a).sort()[a.length >> 1];
+
+// Sung units with times in the audio, in order. The AI sometimes puts several
+// characters in one word: they share its time.
+function sungUnits(lines, off) {
+  const out = [];
+  for (const ln of lines) for (const w of ln.words || []) {
+    const u = (w.w || "").match(UNIT);
+    if (!u) continue;                                                 // punctuation only
+    const n = u.some((x) => CJK_UNIT.test(x)) ? u.length : 1, d = (w.e - w.s) / n;
+    for (let k = 0; k < n; k++) out.push({ s: w.s + off + k * d, e: w.s + off + (k + 1) * d });
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+
+// Voiced melody frames [{i, p}] -> the notes held on them [{a, b, midi}] (frames, b not included).
+function heldNotes(fr, hop) {
+  const mid = median(fr.map((f) => f.p));
+  // The pitch tracker sometimes jumps an octave inside a word: move it back.
+  const p = fr.map((f) => (Math.abs(Math.abs(f.p - mid) - 12) < 1.5 ? f.p - 12 * Math.sign(f.p - mid) : f.p));
+  const r = Math.round(0.08 / hop);                                    // evens out vibrato
+  const sm = p.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - r); j <= Math.min(p.length - 1, i + r); j++) { t += p[j]; n++; } return t / n; });
+  const need = Math.round(DASH.hold / hop), held = [];
+  for (let i = 0; i + need <= sm.length;) {
+    let lo = sm[i], hi = sm[i], j = i + 1;
+    while (j < sm.length && Math.max(hi, sm[j]) - Math.min(lo, sm[j]) <= DASH.steady) { lo = Math.min(lo, sm[j]); hi = Math.max(hi, sm[j]); j++; }
+    if (j - i < need) { i++; continue; }                               // a slide or a wobble
+    const m = (lo + hi) / 2, last = held[held.length - 1];
+    if (last && Math.abs(m - last.m) < DASH.step) last.b = j; else held.push({ a: i, b: j, m });
+    i = j;
+  }
+  // Usually one note. With more, each slide between them is shared by its two notes.
+  const cut = [0];
+  for (let k = 1; k < held.length; k++) cut.push((held[k - 1].b + held[k].a) >> 1);
+  cut.push(p.length);
+  return cut.slice(1).map((b, k) => ({ a: fr[cut[k]].i, b: fr[b - 1].i + 1, midi: median(p.slice(cut[k], b)) }));
+}
+
+function buildDashes(mel, lines, off) {
+  const { m, hop } = mel, units = sungUnits(lines, off), out = [];
+  if (!units.length) return null;
+  const at = (t) => Math.max(0, Math.min(m.length, Math.round(t / hop)));
+  const used = new Uint8Array(m.length);
+  const add = (s, e, midi, extra) => out.push({ s, e: Math.max(e, s + DASH.min), midi, extra });
+  units.forEach((u, k) => {
+    const next = k + 1 < units.length ? units[k + 1].s : Infinity;
+    const a = at(u.s), stop = at(Math.min(u.e, next));
+    const fr = [];
+    for (let i = a; i < stop; i++) if (m[i] > 0) fr.push({ i, p: m[i] });
+    // Held past its lyric timing: follow the voice, up to the next word.
+    if (fr.length) {
+      for (let i = stop, quiet = stop - 1 - fr[fr.length - 1].i, end = at(Math.min(next, u.e + DASH.tail)); i < end && quiet * hop <= DASH.gap; i++) {
+        if (m[i] > 0) { fr.push({ i, p: m[i] }); quiet = 0; } else quiet++;
+      }
+      used.fill(1, a, fr[fr.length - 1].i + 1);
+      for (const n of heldNotes(fr, hop)) add(n.a * hop, n.b * hop, n.midi, false);
+      return;
+    }
+    // No clear pitch on this word (whispered, or its time is a little off): borrow the nearest note.
+    for (let d = 1; d * hop <= DASH.borrow; d++) {
+      const p = m[a - d] > 0 ? m[a - d] : m[stop + d] > 0 ? m[stop + d] : 0;
+      if (p) { add(u.s, Math.min(u.e, next), p, false); break; }
+    }
+  });
+  // Sung parts away from every word.
+  let fr = [];
+  const flush = () => {
+    if (fr.length * hop >= DASH.extra) for (const n of heldNotes(fr, hop)) add(n.a * hop, n.b * hop, n.midi, true);
+    fr = [];
+  };
+  for (let i = 0; i < m.length; i++) {
+    if (used[i] || (fr.length && (i - fr[fr.length - 1].i) * hop > DASH.gap)) flush();
+    if (!used[i] && m[i] > 0) fr.push({ i, p: m[i] });
+  }
+  flush();
+  out.sort((x, y) => x.s - y.s);
+  for (let k = 0; k + 1 < out.length; k++) out[k].e = Math.max(out[k].s + DASH.min / 2, Math.min(out[k].e, out[k + 1].s - DASH.space));
+  return out;
+}
+
+// The dashes of the song on the TV, made again when its melody, lyrics or lyric timing change.
+let dashes = null, dashesOf = [];
+function currentDashes(mel) {
+  const of = [mel, lyrics, offset];
+  if (of.some((v, i) => v !== dashesOf[i])) { dashesOf = of; dashes = buildDashes(mel, lyrics, offset); }
+  return dashes;
+}
+
+// Live pitch lane: grey dashes = the words to sing (the raw melody when the song
+// has no lyrics), dots = the singer (green on pitch).
 let laneW = 0, laneH = 0;
 function drawLane() {
   const cv = $("pitchLane");
@@ -3317,8 +3424,20 @@ function drawLane() {
   const X = (t) => (t - t0) / span * W, pad = H * 0.12;
   const Y = (mm) => H - pad - (mm - mel.lo) / (mel.hi - mel.lo) * (H - 2 * pad);
   const bh = Math.max(3 * dpr, (H - 2 * pad) / (mel.hi - mel.lo) * 0.8);
+  const words = currentDashes(mel);
+  if (words) {
+    for (const d of words) {
+      if (d.e < t0 || d.s > t0 + span) continue;
+      const h = d.extra ? bh * 0.5 : bh, w = (d.e - d.s) / span * W;
+      const y = Math.min(H - h, Math.max(0, Y(d.midi) - h / 2));
+      g.fillStyle = d.extra ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.5)";
+      g.beginPath();
+      if (g.roundRect) g.roundRect(X(d.s), y, w, h, Math.min(h, w) / 2); else g.rect(X(d.s), y, w, h);
+      g.fill();
+    }
+  }
   g.fillStyle = "rgba(255,255,255,.35)";
-  for (let i = Math.max(0, Math.floor(t0 / mel.hop)), e = Math.ceil((t0 + span) / mel.hop); i < e; i++) {
+  for (let i = Math.max(0, Math.floor(t0 / mel.hop)), e = words ? 0 : Math.ceil((t0 + span) / mel.hop); i < e; i++) {
     const r = mel.m[i];
     if (r > 0) g.fillRect(X(i * mel.hop), Y(r) - bh / 2, W / span * mel.hop + 1, bh);
   }
@@ -3326,8 +3445,9 @@ function drawLane() {
   g.fillRect(X(now) - dpr, 0, 2 * dpr, H);
   for (const p of sc.trail) {
     if (!p.midi) continue;
-    const r = refAt(mel, p.tr) || (mel.lo + mel.hi) / 2;
-    const mm = p.midi + 12 * Math.round((r - p.midi) / 12);       // shown in the melody's octave
+    const d = words && words.find((x) => x.s <= p.tr && p.tr < x.e);
+    const r = (d && d.midi) || refAt(mel, p.tr) || (mel.lo + mel.hi) / 2;
+    const mm = p.midi + 12 * Math.round((r - p.midi) / 12);       // shown in the dash's octave
     g.fillStyle = p.ok >= 1 ? "#3ddc97" : p.ok > 0 ? "#ffcf3f" : "#ff8a4f";
     g.beginPath(); g.arc(X(p.tr), Math.min(H - 3 * dpr, Math.max(3 * dpr, Y(mm))), 3.5 * dpr, 0, 7); g.fill();
   }

@@ -224,7 +224,9 @@ faster-whisper on GPU also needs the cuBLAS/cuDNN libraries; if it complains, ru
 - **Singing score** (🎤 Score: on / off, on the TV bar and the phone
   Dashboard; Easy / Normal / Hard next to it). The TV page listens through the
   PC's microphone and compares the singer's pitch with the original singer's
-  melody, line by line: a live pitch lane at the top of the TV (grey = melody,
+  melody, line by line: a live pitch lane at the top of the TV (grey dashes
+  = the melody, one per lyric word or Chinese character, two when the singer
+  clearly holds two notes on it; faint thin dashes = singing without lyrics;
   dots = singer, green when on pitch), a short rating after each lyric line,
   and a score card (0-100, grade S-D, best score for the song) at the end.
   Octaves don't count (a woman can sing a man's song an octave up); words
