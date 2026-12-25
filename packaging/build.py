@@ -61,7 +61,9 @@ def add_python(base: Path) -> Path:
         # Choose libraries for the oldest macOS we support, not for this Mac's.
         env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_MIN
         target = ["--python-platform", {"arm64": "aarch64"}.get(platform.machine(), "x86_64") + "-apple-darwin"]
-    run("uv", "pip", "install", "--python", exe, *target, "--link-mode", "copy", "-r", BUILD / "requirements.txt", env=env)
+    run("uv", "pip", "install", "--python", exe, *target, "--link-mode", "copy",
+        # Ready-made libraries only; opencc is pure Python, published as source.
+        "--only-binary", ":all:", "--no-binary", "opencc-python-reimplemented", "-r", BUILD / "requirements.txt", env=env)
 
     for junk in [*home.rglob("__pycache__"), *home.glob("lib/python3*/test"), home / "Lib" / "test"]:
         shutil.rmtree(junk, ignore_errors=True)
