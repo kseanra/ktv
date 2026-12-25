@@ -80,7 +80,7 @@ jobs:
         if: runner.os == 'macOS'
         run: env -i HOME="$HOME" PATH=/usr/bin:/bin /Applications/Karaoken.app/Contents/MacOS/Karaoken --self-test
       - name: Open it like a user (Mac)
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           open /Applications/Karaoken.app
           for i in $(seq 90); do curl -fs http://localhost:8000/api/state && break; sleep 1; done
@@ -108,7 +108,7 @@ jobs:
           & "C:\Program Files\Karaoken\python\python.exe" -I -B "C:\Program Files\Karaoken\karaoken\launcher.py" --self-test
           exit $LASTEXITCODE
       - name: Open it like a user (Windows)
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: |
           Start-Process "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Karaoken.lnk"
