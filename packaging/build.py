@@ -82,7 +82,15 @@ separators.ensure_mdx_model(config.MDX_MODEL, models)
 voices.embedding_model(models)
 download_model(config.WHISPER_MODEL, output_dir=str(models / config.bundled_name(config.WHISPER_MODEL)))
 spec = config.WHISPER_MODEL_CANTONESE
-shutil.copytree(pipeline.resolve_whisper_model(spec), models / config.bundled_name(spec))
+cantonese = models / config.bundled_name(spec)
+shutil.copytree(pipeline.resolve_whisper_model(spec), cantonese)
+if not (cantonese / "tokenizer.json").exists():
+    # Without this file faster-whisper downloads it. All multilingual Whisper
+    # models of this size share one.
+    shutil.copy(models / config.bundled_name(config.WHISPER_MODEL) / "tokenizer.json", cantonese)
+for f in sorted(models.rglob("*")):
+    if f.is_file():
+        print(f"{f.stat().st_size / 1e6:8.1f} MB  {f.relative_to(models)}")
 """
     models = base / "models"
     models.mkdir()
