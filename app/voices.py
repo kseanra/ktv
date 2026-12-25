@@ -29,6 +29,8 @@ import re
 
 import numpy as np
 
+from . import config
+
 log = logging.getLogger("karaoke.voices")
 
 SR = 16000
@@ -252,18 +254,24 @@ def fbank(audio: np.ndarray, scale: float = 32768.0) -> np.ndarray:
     return (feats - feats.mean(0, keepdims=True)).astype(np.float32)
 
 
+def embedding_model(models_dir):
+    """The voice fingerprint model's file, downloaded the first time."""
+    path = config.bundled_model(EMB_MODEL) or models_dir / EMB_MODEL
+    if not path.exists():
+        import urllib.request
+        models_dir.mkdir(parents=True, exist_ok=True)
+        log.info("downloading the voice fingerprint model (%s, 26 MB) ...", EMB_MODEL)
+        tmp = path.with_suffix(".part")
+        urllib.request.urlretrieve(EMB_URL, tmp)
+        tmp.replace(path)
+    return path
+
+
 def _embedder(models_dir):
     global _emb_sess
     if _emb_sess is None:
         import onnxruntime as ort
-        path = models_dir / EMB_MODEL
-        if not path.exists():
-            import urllib.request
-            models_dir.mkdir(parents=True, exist_ok=True)
-            log.info("downloading the voice fingerprint model (%s, 26 MB) ...", EMB_MODEL)
-            tmp = path.with_suffix(".part")
-            urllib.request.urlretrieve(EMB_URL, tmp)
-            tmp.replace(path)
+        path = embedding_model(models_dir)
         so = ort.SessionOptions()
         so.log_severity_level = 3
         _emb_sess = ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"])

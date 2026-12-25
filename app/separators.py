@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import config
+
 log = logging.getLogger("karaoke.separators")
 
 SR = 44100
@@ -98,7 +100,7 @@ MDX_URL = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr
 
 def ensure_mdx_model(name: str, models_dir: Path) -> Path:
     file = MDX_MODELS[name][0]
-    path = models_dir / file
+    path = config.bundled_model(file) or models_dir / file
     if not path.exists():
         models_dir.mkdir(parents=True, exist_ok=True)
         log.info("downloading %s ...", file)

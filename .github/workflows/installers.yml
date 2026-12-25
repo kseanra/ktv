@@ -1,0 +1,150 @@
+name: Installers
+
+# Builds the Mac and Windows installers and tries each one on another, fresh
+# computer. Download them from the run's page (Artifacts), or push a tag such
+# as v1.0.0 to publish them on the Releases page.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["packaging/**", "requirements.txt", ".github/workflows/installers.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac-Intel, os: macos-15-intel }
+          - { name: Mac-AppleSilicon, os: macos-15 }
+          - { name: Windows, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Build
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          RUN: ${{ github.run_number }}
+        run: |
+          case "$REF" in refs/tags/v*) version="${REF#refs/tags/v}" ;; *) version="0.0.$RUN" ;; esac
+          uv run --no-project --python 3.12 packaging/build.py --version "$version"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Karaoken-${{ matrix.name }}
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
+
+  try:
+    name: Try (${{ matrix.name }} on ${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac-Intel, os: macos-26-intel }
+          - { name: Mac-AppleSilicon, os: macos-26 }
+          - { name: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      # No checkout, Python or other setup here on purpose: only the installer.
+      - uses: actions/download-artifact@v7
+        with:
+          name: Karaoken-${{ matrix.name }}
+
+      - name: Install (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir mnt
+          hdiutil attach -nobrowse -mountpoint mnt Karaoken-*.dmg
+          cp -R mnt/Karaoken.app /Applications/
+          hdiutil detach mnt
+          codesign --verify --deep /Applications/Karaoken.app
+          du -sh /Applications/Karaoken.app
+      - name: Check every bundled part (Mac)
+        if: runner.os == 'macOS'
+        run: env -i HOME="$HOME" PATH=/usr/bin:/bin /Applications/Karaoken.app/Contents/MacOS/Karaoken --self-test
+      - name: Open it like a user (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          open /Applications/Karaoken.app
+          for i in $(seq 90); do curl -fs http://localhost:8000/api/state && break; sleep 1; done
+          sleep 15
+          screencapture -x screen.png || true
+          cat "$HOME/Library/Application Support/Karaoken/karaoken.log"
+          curl -fs http://localhost:8000/ | grep -q "<title>Karaoken</title>"
+          codesign --verify /Applications/Karaoken.app    # running must not change the app
+
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-Item Karaoken-*.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=setup.log' -Wait -PassThru
+          if ($p.ExitCode) { Get-Content setup.log -Tail 50; exit 1 }
+          netsh advfirewall firewall show rule name=Karaoken
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Check every bundled part (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $env:PYTHONUTF8 = "1"
+          & "C:\Program Files\Karaoken\python\python.exe" -I -B "C:\Program Files\Karaoken\karaoken\launcher.py" --self-test
+          exit $LASTEXITCODE
+      - name: Open it like a user (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Karaoken.lnk"
+          $ok = $false
+          foreach ($i in 1..90) {
+            try { Invoke-WebRequest http://localhost:8000/api/state -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\screen.png")
+          Get-Content "$env:LOCALAPPDATA\Karaoken\karaoken.log"
+          if (-not $ok) { exit 1 }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: screen.png
+          if-no-files-found: warn
+
+  release:
+    name: Publish on the Releases page
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: Karaoken-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" Karaoken-* --title "Karaoken $TAG" --generate-notes
