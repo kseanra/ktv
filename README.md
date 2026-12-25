@@ -22,6 +22,47 @@ static/
 data/          one folder per YouTube video ID = the cache
 ```
 
+## Install the app (nothing else needed)
+
+The installers contain everything: Python and its libraries, ffmpeg, Deno and
+the AI models (vocal removal, lyrics, Cantonese lyrics, duet voices). Only an
+internet connection is needed, to get songs from YouTube.
+
+| Computer | File |
+|---|---|
+| Mac with Intel (macOS 12 or newer) | `Karaoken-…-Mac-Intel.dmg` |
+| Mac with Apple Silicon, M1 or later (macOS 12 or newer) | `Karaoken-…-Mac-AppleSilicon.dmg` |
+| Windows 10 (1809 or newer) / 11, 64-bit Intel or AMD | `Karaoken-…-Windows-Setup.exe` |
+
+- **Mac**: open the .dmg and drag Karaoken onto Applications. The first time,
+  macOS says it can't check the app, because it isn't signed with a paid Apple
+  certificate. On macOS 12-14, right-click Karaoken, choose *Open*, then *Open*
+  again. On macOS 15 or newer, try to open it once, then go to System Settings →
+  Privacy & Security → *Open Anyway*. If macOS asks about incoming connections,
+  choose *Allow*, or phones can't connect.
+- **Windows**: run the setup. If "Windows protected your PC" appears (the file
+  isn't signed), click *More info* → *Run anyway*. Setup asks for administrator
+  rights so that it can let phones on your own network through the firewall.
+
+Karaoken opens the TV page in your browser and shows a small window with the
+address for phones. Keep that window open while you sing; *Quit* stops the app.
+Songs, scores and the log file (`karaoken.log`) are kept in
+`~/Library/Application Support/Karaoken` (Mac) or `%LOCALAPPDATA%\Karaoken`
+(Windows). Updating or removing the app doesn't touch them. To bring songs over
+from a `setup.sh` / `setup.bat` copy, copy what is in its `data` folder there.
+
+YouTube changes often, and yt-dlp has to follow. If downloads stop working, a
+newly built installer brings the latest yt-dlp.
+
+**Making the installers**: on GitHub, *Actions → Installers → Run workflow*
+builds all three and tries each on a fresh computer; download them from the
+run's page. Pushing a tag such as `v1.0.0` also publishes them on the Releases
+page. On your own computer: `python packaging/build.py --version 1.0.0` builds
+the one for that computer (needs [uv](https://docs.astral.sh/uv/), plus the
+Xcode command line tools on a Mac or Inno Setup 6 on Windows).
+
+The rest of this page is for running Karaoken from its source code.
+
 ## Requirements (Windows)
 
 1. **Python 3.11–3.14** (64-bit) from python.org. Tick "Add python.exe to PATH".

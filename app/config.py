@@ -51,6 +51,21 @@ MDX_MODEL = os.environ.get("KARAOKE_MDX_MODEL", "Kim_Vocal_2")   # or UVR-MDX-NE
 # at startup) and falls back to CPU. Or force "GPU" / "CPU".
 MDX_DEVICE = os.environ.get("KARAOKE_MDX_DEVICE", "auto")
 MODELS_DIR = DATA_DIR / "models"
+# The installed app (packaging/) ships its models in a read-only folder.
+# Models found there are used as they are; others download to MODELS_DIR.
+BUNDLED_MODELS = os.environ.get("KARAOKE_BUNDLED_MODELS", "")
+
+
+def bundled_name(model: str) -> str:
+    """File or folder name of a model in the bundled folder ("a/b:c" -> "a--b--c")."""
+    return model.replace("/", "--").replace(":", "--")
+
+
+def bundled_model(model: str) -> Path | None:
+    path = Path(BUNDLED_MODELS) / bundled_name(model)
+    return path if BUNDLED_MODELS and path.exists() else None
+
+
 # Demucs model used when SEPARATOR=demucs.
 DEMUCS_MODEL = os.environ.get("KARAOKE_DEMUCS_MODEL", "htdemucs")
 DEMUCS_OVERLAP = float(os.environ.get("KARAOKE_DEMUCS_OVERLAP", "0.1"))

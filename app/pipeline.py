@@ -123,6 +123,9 @@ def resolve_whisper_model(spec: str) -> str:
     """Model name for faster-whisper. A size name ("small") or folder passes
     through; "owner/repo" or "owner/repo:subfolder" is downloaded from Hugging
     Face (once, into its cache) and the folder holding model.bin is returned."""
+    bundled = config.bundled_model(spec)
+    if bundled:
+        return str(bundled)
     if "/" not in spec or Path(spec).exists():
         return spec
     repo, _, sub = spec.partition(":")

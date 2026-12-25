@@ -1,0 +1,20 @@
+Karaoken is packaged together with these parts, made by others. Each keeps its
+own license; the Python packages' license files are in python/ next to each
+package (the *.dist-info folders).
+
+Python            PSF License                https://www.python.org
+FFmpeg            GPL v3                     https://ffmpeg.org  (binary from https://github.com/imageio/imageio-ffmpeg)
+Deno              MIT                        https://deno.com
+yt-dlp            Unlicense                  https://github.com/yt-dlp/yt-dlp
+OpenVINO          Apache 2.0                 https://github.com/openvinotoolkit/openvino
+ONNX Runtime      MIT                        https://github.com/microsoft/onnxruntime
+faster-whisper    MIT                        https://github.com/SYSTRAN/faster-whisper
+Signalsmith Stretch  MIT                     https://signalsmith-audio.co.uk/code/stretch/
+
+AI models
+Kim_Vocal_2 (vocal removal)      https://github.com/TRvlvr/model_repo
+Whisper small (lyrics)           https://huggingface.co/Systran/faster-whisper-small
+Whisper small Cantonese          https://huggingface.co/alvanlii/whisper-small-cantonese
+WeSpeaker ResNet34 (duet voices) CC BY 4.0, https://github.com/wenet-e2e/wespeaker
+
+Microsoft Visual C++ runtime (Windows only)  Microsoft redistributable

@@ -351,3 +351,21 @@ shown most-listened first (song counts are only known for singers opened before)
 - Singing that no word covers stays visible as faint thin dashes, because it
   still counts in the score.
 - The score is unchanged: it still compares with the raw melody.
+
+## 2026-12-26 · Installers for Mac and Windows
+
+- Each installer carries a complete private Python (python-build-standalone)
+  with the normal pip packages, rather than one frozen program (PyInstaller):
+  OpenVINO, CTranslate2 and yt-dlp load parts of themselves while running, which
+  freezing tends to miss, and this way the installed app runs the same files as
+  a `setup` install.
+- The AI models are inside too, so the first song needs no extra download. That
+  is most of the installer's size.
+- Demucs / PyTorch is left out on every system: optional, 2-3 GB, and it
+  crashes next to Whisper on Intel Macs.
+- Two Mac files, not a universal one: the libraries come per processor, and one
+  file for both would be twice the size.
+- Mac libraries are chosen for macOS 12 (the last one for a 2015 MacBook Pro),
+  and the build stops if any part needs a newer macOS.
+- Not signed with paid certificates, so Mac and Windows ask for confirmation the
+  first time.
