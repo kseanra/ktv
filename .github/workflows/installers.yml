@@ -1,10 +1,16 @@
 name: Installers
 
 # Builds the Mac and Windows installers and tries each one on another, fresh
-# computer. Download them from the run's page (Artifacts), or push a tag such
-# as v1.0.0 to publish them on the Releases page.
+# computer. Download them from the run's page (Artifacts).
+# To publish on the Releases page: "Run workflow" with a version such as 1.0.0,
+# or push a tag such as v1.0.0. Nothing is public until every test has passed.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 1.0.0 (empty = only build and test)"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
   pull_request:
@@ -18,8 +24,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.pick.outputs.number }}
+      publish: ${{ steps.pick.outputs.publish }}
+    steps:
+      - id: pick
+        env:
+          ASKED: ${{ inputs.version }}
+          REF: ${{ github.ref }}
+          RUN: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$REF" in refs/tags/v*) ASKED="${REF#refs/tags/v}" ;; esac
+          number="$(printf '%s' "${ASKED#v}" | tr -d '[:space:]')"; publish=true
+          if [ -z "$number" ]; then number="0.0.$RUN"; publish=false; fi
+          if ! printf '%s' "$number" | grep -qxE '[0-9]+(\.[0-9]+){1,3}'; then
+            echo "::error::The version must be numbers and dots, such as 1.0.0"; exit 1
+          fi
+          if [ "$publish" = true ] && gh release view "v$number" >/dev/null 2>&1; then
+            echo "::error::v$number is already on the Releases page: choose a higher version"; exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.name }})
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -37,11 +71,8 @@ jobs:
       - name: Build
         shell: bash
         env:
-          REF: ${{ github.ref }}
-          RUN: ${{ github.run_number }}
-        run: |
-          case "$REF" in refs/tags/v*) version="${REF#refs/tags/v}" ;; *) version="0.0.$RUN" ;; esac
-          uv run --no-project --python 3.12 packaging/build.py --version "$version"
+          VERSION: ${{ needs.version.outputs.number }}
+        run: uv run --no-project --python 3.12 packaging/build.py --version "$VERSION"
       - uses: actions/upload-artifact@v6
         with:
           name: Karaoken-${{ matrix.name }}
@@ -57,7 +88,8 @@ jobs:
       matrix:
         include:
           - { name: Mac-Intel, os: macos-26-intel }
-          - { name: Mac-AppleSilicon, os: macos-26 }
+          # Not macos-26: its Apple Silicon machines were often not available.
+          - { name: Mac-AppleSilicon, os: macos-15 }
           - { name: Windows, os: windows-2025 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -133,8 +165,8 @@ jobs:
 
   release:
     name: Publish on the Releases page
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: try
+    needs: [version, try]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -146,5 +178,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" Karaoken-* --title "Karaoken $TAG" --generate-notes
+          VERSION: ${{ needs.version.outputs.number }}
+        # Makes the v... tag on the commit that was tested, if there is none yet.
+        run: |
+          gh release create "v$VERSION" Karaoken-* --target "$GITHUB_SHA" \
+            --title "Karaoken $VERSION" --generate-notes

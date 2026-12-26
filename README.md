@@ -55,9 +55,10 @@ YouTube changes often, and yt-dlp has to follow. If downloads stop working, a
 newly built installer brings the latest yt-dlp.
 
 **Making the installers**: on GitHub, *Actions → Installers → Run workflow*
-builds all three and tries each on a fresh computer; download them from the
-run's page. Pushing a tag such as `v1.0.0` also publishes them on the Releases
-page. On your own computer: `python packaging/build.py --version 1.0.0` builds
+builds all three and tries each on a fresh computer. Fill in a version such as
+`1.0.0` to also publish them on the Releases page once every test has passed;
+leave it empty to only get them on the run's page. Pushing a tag such as
+`v1.0.0` publishes too. On your own computer: `python packaging/build.py --version 1.0.0` builds
 the one for that computer (needs [uv](https://docs.astral.sh/uv/), plus the
 Xcode command line tools on a Mac or Inno Setup 6 on Windows).
 
