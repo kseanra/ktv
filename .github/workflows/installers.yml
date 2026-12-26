@@ -88,7 +88,8 @@ jobs:
       matrix:
         include:
           - { name: Mac-Intel, os: macos-26-intel }
-          - { name: Mac-AppleSilicon, os: macos-26 }
+          # Not macos-26: its Apple Silicon machines were often not available.
+          - { name: Mac-AppleSilicon, os: macos-15 }
           - { name: Windows, os: windows-2025 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
